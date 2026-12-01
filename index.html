@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#061b26" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2319584f'/%3E%3Cpath d='M10 16 5 11v10l5-5c5-7 12-6 17 0-5 6-12 7-17 0Z' fill='%23f3c878'/%3E%3Ccircle cx='22' cy='15' r='1.2' fill='%2319584f'/%3E%3C/svg%3E" />
-    <title>Living Fishtank — The Afterglow Reef</title>
-    <meta name="description" content="Dive into a living reef. Draw your own fish, send it swimming, and see the water come alive after dark." />
+    <title>Living Fishtank — Ocean Expedition</title>
+    <meta name="description" content="Explore four underwater worlds, survey their wildlife, and bring your own hand-drawn fish along." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Living Fishtank — The Afterglow Reef" />
-    <meta property="og:description" content="A living underwater world, with fish drawn by you." />
+    <meta property="og:title" content="Living Fishtank — Ocean Expedition" />
+    <meta property="og:description" content="Explore four underwater worlds, with fish drawn by you." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -20,28 +20,39 @@
   </head>
   <body>
     <advent-badge day="1"></advent-badge>
-    <main class="page" data-light="sunlight">
+    <main class="page" data-light="sunlight" data-site="reef">
       <div class="exhibit">
         <section class="tank" id="tank" aria-label="Aquarium">
           <div class="tank-frame">
             <img class="habitat" src="./habitat.svg" alt="" />
+            <canvas class="world" id="world" width="1280" height="720" aria-hidden="true"></canvas>
             <canvas class="reef" id="reef" aria-hidden="true"></canvas>
             <canvas class="lighting" id="lighting" aria-hidden="true"></canvas>
             <canvas id="swimmers" aria-hidden="true"></canvas>
             <div class="glass" aria-hidden="true"></div>
             <header class="masthead">
-              <p class="eyebrow edition"><span class="live-dot"></span> Afterglow Reef <span class="edition-no">/ Dive 01</span></p>
+              <p class="eyebrow edition"><span class="live-dot"></span> <span id="site-title">Afterglow Reef</span> <span class="edition-no" id="site-depth">/ 12 m</span></p>
               <h1>Living<br /><em>Fishtank</em></h1>
               <p class="lede">Draw a fish. Give it an ocean.</p>
             </header>
+            <nav class="chart" aria-label="Dive sites">
+              <p class="eyebrow chart-title"><span>✦</span> Expedition chart</p>
+              <div id="site-links" class="site-links"></div>
+              <p id="site-brief" class="site-brief"></p>
+            </nav>
+            <div class="beacons" id="beacons" hidden role="group" aria-label="Sonar contacts"></div>
+            <div class="expedition-status" id="expedition-status" role="status" aria-atomic="true" hidden></div>
             <div class="tank-console" role="group" aria-label="Aquarium controls">
               <div class="tank-count" id="fish-count">0 fish</div>
               <button type="button" class="hud" id="pause" aria-label="Pause aquarium animation"><span id="motion-icon" aria-hidden="true">Ⅱ</span><span id="motion-label">Pause</span></button>
               <button type="button" class="hud" id="ripple">Make a ripple <span aria-hidden="true">◉</span></button>
               <button type="button" class="hud" id="light-mode" aria-pressed="false" title="Switch between sunlight and night dive"><span aria-hidden="true">☾</span> Night dive</button>
+              <button type="button" class="hud" id="sonar" aria-pressed="false" aria-controls="beacons"><span aria-hidden="true">◎</span> Sonar</button>
+              <button type="button" class="hud" id="journal-open">Log <span id="journal-count">0/12</span></button>
+              <button type="button" class="hud" id="sound" aria-label="Ocean sound" aria-pressed="false" title="Ocean sound"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 3 4 6H2v4h2l3 3V3m3 2c2 2 2 4 0 6m2-8c3 3 3 7 0 10"/></svg></button>
               <button type="button" class="hud" id="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v3m7-3h3v3M3 10v3h3m7-3v3h-3"/></svg></button>
             </div>
-            <p class="water-note eyebrow" aria-hidden="true"><span>✦</span> Tap the water<br />to send a current</p>
+            <p class="water-note eyebrow" aria-hidden="true"><span>◎</span> Switch on sonar<br />to log a contact</p>
           </div>
         </section>
 
@@ -79,6 +90,14 @@
           <p class="notice" id="notice" role="status" aria-atomic="true"></p>
         </section>
       </div>
+      <dialog class="field-guide" id="field-guide" aria-labelledby="guide-title">
+        <form method="dialog" class="guide-header">
+          <div><p class="eyebrow">Expedition records</p><h2 id="guide-title">Dive log.</h2></div>
+          <button class="hud" value="close" autofocus>Close</button>
+        </form>
+        <p id="guide-progress" class="guide-progress"></p>
+        <div class="guide-content" id="guide-content"></div>
+      </dialog>
       <noscript><p>Turn on JavaScript to draw fish and bring the aquarium to life.</p></noscript>
     </main>
   </body>

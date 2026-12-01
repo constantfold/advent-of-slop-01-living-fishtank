@@ -4,6 +4,12 @@ import { specimen } from './specimens';
 import { Tank } from './tank';
 import { Reef } from './reef';
 import { Lighting } from './lighting';
+import { connectExpedition } from './expedition';
+import { paintKelp } from './kelp-world';
+import { paintWreck } from './wreck-world';
+import { paintTrench } from './trench-world';
+import { OceanAudio } from './ocean-audio';
+import type { SiteId } from './survey';
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -29,11 +35,20 @@ const studio = element('studio');
 const openStudio = element<HTMLButtonElement>('open-studio');
 const closeStudio = element<HTMLButtonElement>('close-studio');
 const fullscreen = element<HTMLButtonElement>('fullscreen');
+const sound = element<HTMLButtonElement>('sound');
 const page = document.querySelector<HTMLElement>('.page');
 const colors = [...document.querySelectorAll<HTMLButtonElement>('[data-color]')];
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const reef = new Reef(element<HTMLCanvasElement>('reef'));
 const lighting = new Lighting(element<HTMLCanvasElement>('lighting'));
+const world = element<HTMLCanvasElement>('world');
+const worldContext = world.getContext('2d');
+const builders = { kelp: paintKelp, wreck: paintWreck, trench: paintTrench };
+const audio = new OceanAudio();
+const scenes = new Map<SiteId, HTMLCanvasElement>();
+const glass = tankSection.querySelector('.glass');
+let descent: Animation | undefined;
+let destination: SiteId = 'reef';
 let lastVisualTime = -1;
 let lastVisualNight = false;
 const tank = new Tank(swimmers, size => {
@@ -42,8 +57,8 @@ const tank = new Tank(swimmers, size => {
   if (time > lastVisualTime && time - lastVisualTime < 1 / 32 && night === lastVisualNight) return;
   lastVisualTime = time;
   lastVisualNight = night;
-  reef.draw(time, night);
-  lighting.draw(time, night);
+  if (destination === 'reef') reef.draw(time, night);
+  lighting.draw(time, night || destination === 'wreck' || destination === 'trench');
 });
 
 let paused = motion.matches;
@@ -61,8 +76,10 @@ function syncTools() {
 
 function setPaused(value: boolean) {
   paused = value;
+  if (value) descent?.cancel();
   tank.setPaused(value);
   ripple.disabled = value;
+  if (page) page.dataset.motion = value ? 'paused' : 'running';
   element('motion-icon').textContent = value ? '▶' : 'Ⅱ';
   element('motion-label').textContent = value ? 'Play' : 'Pause';
   pause.setAttribute('aria-label', `${value ? 'Play' : 'Pause'} aquarium animation`);
@@ -171,6 +188,45 @@ swimmers.addEventListener('click', event => {
   tank.ripple((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
 });
 motion.addEventListener('change', event => setPaused(event.matches || manuallyPaused));
+
+sound.addEventListener('click', async () => {
+  sound.disabled = true;
+  try {
+    const enabled = await audio.setEnabled(sound.getAttribute('aria-pressed') !== 'true');
+    sound.setAttribute('aria-pressed', String(enabled));
+  } catch {
+    sound.title = 'Ocean sound is unavailable in this browser window';
+    sound.setAttribute('aria-pressed', 'false');
+  } finally {
+    sound.disabled = false;
+  }
+});
+
+if (page) connectExpedition(page, site => {
+  if (site.id !== destination && !paused && !motion.matches) {
+    descent?.cancel();
+    descent = glass?.animate([{ backgroundColor: '#010e1bcd' }, { backgroundColor: 'transparent' }], { duration: 750, easing: 'ease-out' });
+  }
+  destination = site.id;
+  audio.setSite(destination);
+  if (destination !== 'reef' && worldContext) {
+    let scene = scenes.get(destination);
+    if (!scene) {
+      scene = document.createElement('canvas');
+      scene.width = world.width;
+      scene.height = world.height;
+      const context = scene.getContext('2d');
+      if (context) builders[destination](context);
+      scenes.set(destination, scene);
+    }
+    worldContext.clearRect(0, 0, world.width, world.height);
+    worldContext.drawImage(scene, 0, 0);
+  }
+  tank.setSite(destination);
+}, sighting => {
+  tank.ripple(sighting.x, sighting.y);
+  audio.ping();
+});
 
 setPaused(paused);
 for (let index = 0; index < 3; index++) tank.add(specimen(index));

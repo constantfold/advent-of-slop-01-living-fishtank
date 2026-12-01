@@ -1,3 +1,6 @@
+import { drawWildlife } from './creatures';
+import type { SiteId } from './survey';
+
 const capacity = 24;
 const rippleDuration = 1.42;
 const turn = Math.PI * 2;
@@ -23,6 +26,7 @@ export class Tank {
   private frame: number | undefined;
   private paused = false;
   private night = false;
+  private site: SiteId = 'reef';
   private pulse?: { x: number; y: number; since: number };
 
   constructor(
@@ -83,6 +87,12 @@ export class Tank {
     this.draw();
   }
 
+  setSite(site: SiteId): void {
+    this.site = site;
+    this.pulse = undefined;
+    this.draw();
+  }
+
   ripple(x: number, y: number): void {
     if (!this.paused && (!this.pulse || this.time - this.pulse.since >= rippleDuration)) {
       this.pulse = { x, y, since: this.time };
@@ -118,17 +128,19 @@ export class Tank {
     if (!width || !height) return;
     this.onDraw?.(time, this.night);
     ctx.clearRect(0, 0, width, height);
-    drawWildlife(ctx, width, height, time, this.night);
+    drawWildlife(ctx, width, height, time, this.night || this.site === 'trench');
 
     ctx.lineWidth = 0.85;
-    ctx.strokeStyle = '#d9fff6';
-    ctx.fillStyle = '#d9fff6';
-    const bubbles = width < 550 ? 20 : 39;
+    const wreck = this.site === 'wreck';
+    const trench = this.site === 'trench';
+    ctx.strokeStyle = wreck ? '#ffd5ab' : trench ? '#d5c9ff' : '#d9fff6';
+    ctx.fillStyle = ctx.strokeStyle;
+    const bubbles = (width < 550 ? 20 : 39) + (trench ? 14 : 0);
     for (let i = 0; i < bubbles; i++) {
       const progress = fraction(i * 0.618 + time * (11 + (i % 5) * 3) / height);
-      const x = width * (0.06 + 0.88 * fraction(i * 0.387)) + Math.sin(progress * 9 + i) * 6;
-      const y = height * (1 - progress);
-      const radius = 0.8 + (i % 5) * 0.85;
+      const x = width * (0.06 + 0.88 * fraction(i * 0.387 + (wreck ? time * .004 : 0))) + Math.sin(progress * 9 + i) * 6;
+      const y = height * (trench ? progress : 1 - progress);
+      const radius = 0.8 + (i % 5) * (wreck || trench ? 0.42 : 0.85);
       ctx.globalAlpha = (0.13 + (i % 4) * 0.06) * Math.sin(progress * Math.PI);
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, turn);
@@ -244,4 +256,3 @@ export class Tank {
     ctx.restore();
   }
 }
-import { drawWildlife } from './creatures';
