@@ -2,6 +2,8 @@ import './style.css';
 import { Sketch } from './sketch';
 import { specimen } from './specimens';
 import { Tank } from './tank';
+import { Reef } from './reef';
+import { Lighting } from './lighting';
 
 function element<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -22,10 +24,26 @@ const tankSection = element('tank');
 const swimmers = element<HTMLCanvasElement>('swimmers');
 const ripple = element<HTMLButtonElement>('ripple');
 const pause = element<HTMLButtonElement>('pause');
+const nightSwitch = element<HTMLButtonElement>('light-mode');
+const studio = element('studio');
+const openStudio = element<HTMLButtonElement>('open-studio');
+const closeStudio = element<HTMLButtonElement>('close-studio');
+const fullscreen = element<HTMLButtonElement>('fullscreen');
+const page = document.querySelector<HTMLElement>('.page');
 const colors = [...document.querySelectorAll<HTMLButtonElement>('[data-color]')];
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const reef = new Reef(element<HTMLCanvasElement>('reef'));
+const lighting = new Lighting(element<HTMLCanvasElement>('lighting'));
+let lastVisualTime = -1;
+let lastVisualNight = false;
 const tank = new Tank(swimmers, size => {
   count.textContent = `${size} fish`;
+}, (time, night) => {
+  if (time > lastVisualTime && time - lastVisualTime < 1 / 32 && night === lastVisualNight) return;
+  lastVisualTime = time;
+  lastVisualNight = night;
+  reef.draw(time, night);
+  lighting.draw(time, night);
 });
 
 let paused = motion.matches;
@@ -51,6 +69,11 @@ function setPaused(value: boolean) {
 }
 
 function addFish(image: HTMLCanvasElement, isSample: boolean) {
+  const water = swimmers.getBoundingClientRect();
+  if (!isSample && (water.top + water.height * 0.21 < 30 || water.top >= innerHeight)) {
+    pause.focus({ preventScroll: true });
+    tankSection.scrollIntoView({ behavior: 'instant' });
+  }
   if (!tank.add(image, !isSample)) {
     return;
   }
@@ -59,11 +82,6 @@ function addFish(image: HTMLCanvasElement, isSample: boolean) {
   seeTank.hidden = false;
   const action = isSample ? 'Sample added.' : 'Fish released!';
   notice.textContent = `${action} ${tank.count} fish in the tank.${tank.full ? ' The aquarium is full.' : ''}`;
-  const water = swimmers.getBoundingClientRect();
-  if (!isSample && (water.top + water.height * 0.1 < 0 || water.top >= innerHeight)) {
-    pause.focus({ preventScroll: true });
-    tankSection.scrollIntoView({ behavior: paused || motion.matches ? 'instant' : 'smooth' });
-  }
 }
 
 function lightInk(image: HTMLCanvasElement): HTMLCanvasElement {
@@ -115,6 +133,38 @@ pause.addEventListener('click', () => {
   manuallyPaused = !paused;
   setPaused(manuallyPaused);
 });
+nightSwitch.addEventListener('click', () => {
+  const night = nightSwitch.getAttribute('aria-pressed') !== 'true';
+  nightSwitch.setAttribute('aria-pressed', String(night));
+  if (page) page.dataset.light = night ? 'night' : 'sunlight';
+  tank.setNight(night);
+});
+
+function showStudio(open: boolean) {
+  studio.hidden = !open;
+  openStudio.hidden = open;
+  if (page) page.classList.toggle('is-cinema', !open);
+  openStudio.setAttribute('aria-expanded', String(open));
+  (open ? closeStudio : openStudio).focus();
+}
+openStudio.addEventListener('click', () => showStudio(true));
+closeStudio.addEventListener('click', () => showStudio(false));
+if (page && document.fullscreenEnabled) {
+  fullscreen.hidden = false;
+  fullscreen.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement === page) await document.exitFullscreen();
+      else await page.requestFullscreen();
+    } catch {
+      fullscreen.title = 'Full screen is unavailable in this browser window';
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const active = document.fullscreenElement === page;
+    fullscreen.setAttribute('aria-pressed', String(active));
+    fullscreen.setAttribute('aria-label', active ? 'Exit full screen' : 'Full screen');
+  });
+}
 ripple.addEventListener('click', () => tank.ripple(0.5, 0.46));
 swimmers.addEventListener('click', event => {
   const box = swimmers.getBoundingClientRect();

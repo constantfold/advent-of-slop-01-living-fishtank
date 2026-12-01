@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f6f1e7" />
+    <meta name="theme-color" content="#061b26" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2319584f'/%3E%3Cpath d='M10 16 5 11v10l5-5c5-7 12-6 17 0-5 6-12 7-17 0Z' fill='%23f3c878'/%3E%3Ccircle cx='22' cy='15' r='1.2' fill='%2319584f'/%3E%3C/svg%3E" />
-    <title>Living Fishtank — A little world in ink</title>
-    <meta name="description" content="Draw a fish and watch it swim. A little interactive aquarium for Advent of AI Slop." />
+    <title>Living Fishtank — The Afterglow Reef</title>
+    <meta name="description" content="Dive into a living reef. Draw your own fish, send it swimming, and see the water come alive after dark." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Living Fishtank — A little world in ink" />
-    <meta property="og:description" content="Draw a fish and watch it swim in a little world of your own making." />
+    <meta property="og:title" content="Living Fishtank — The Afterglow Reef" />
+    <meta property="og:description" content="A living underwater world, with fish drawn by you." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -20,35 +20,42 @@
   </head>
   <body>
     <advent-badge day="1"></advent-badge>
-    <main class="page">
-      <header class="masthead">
-        <p class="eyebrow edition"><span aria-hidden="true">✦</span> An interactive aquatic exhibit <span class="edition-no">/ No. 01</span></p>
-        <h1>Living <em>Fishtank</em></h1>
-        <p class="lede">Draw a fish. Give it a little world to swim in.</p>
-      </header>
-
+    <main class="page" data-light="sunlight">
       <div class="exhibit">
         <section class="tank" id="tank" aria-label="Aquarium">
           <div class="tank-frame">
             <img class="habitat" src="./habitat.svg" alt="" />
+            <canvas class="reef" id="reef" aria-hidden="true"></canvas>
+            <canvas class="lighting" id="lighting" aria-hidden="true"></canvas>
             <canvas id="swimmers" aria-hidden="true"></canvas>
-            <div class="tank-caption" aria-hidden="true"><span class="live-dot"></span> The aquarium</div>
-            <button type="button" class="pause" id="pause" aria-label="Pause aquarium animation">
-              <span id="motion-icon" aria-hidden="true">Ⅱ</span><span id="motion-label">Pause</span>
-            </button>
-            <div class="tank-count" id="fish-count">0 fish</div>
-            <button type="button" class="ripple" id="ripple">Make a ripple <span aria-hidden="true">◉</span></button>
+            <div class="glass" aria-hidden="true"></div>
+            <header class="masthead">
+              <p class="eyebrow edition"><span class="live-dot"></span> Afterglow Reef <span class="edition-no">/ Dive 01</span></p>
+              <h1>Living<br /><em>Fishtank</em></h1>
+              <p class="lede">Draw a fish. Give it an ocean.</p>
+            </header>
+            <div class="tank-console" role="group" aria-label="Aquarium controls">
+              <div class="tank-count" id="fish-count">0 fish</div>
+              <button type="button" class="hud" id="pause" aria-label="Pause aquarium animation"><span id="motion-icon" aria-hidden="true">Ⅱ</span><span id="motion-label">Pause</span></button>
+              <button type="button" class="hud" id="ripple">Make a ripple <span aria-hidden="true">◉</span></button>
+              <button type="button" class="hud" id="light-mode" aria-pressed="false" title="Switch between sunlight and night dive"><span aria-hidden="true">☾</span> Night dive</button>
+              <button type="button" class="hud" id="fullscreen" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v3m7-3h3v3M3 10v3h3m7-3v3h-3"/></svg></button>
+            </div>
+            <p class="water-note eyebrow" aria-hidden="true"><span>✦</span> Tap the water<br />to send a current</p>
           </div>
-          <div class="tank-foot eyebrow"><span>Fig. 01 <span class="accent">/</span> An aquarium in motion</span><span>Tap the water</span></div>
         </section>
 
-        <section class="studio" aria-labelledby="studio-title">
-          <p class="eyebrow studio-index"><span aria-hidden="true">✦</span> The drawing desk</p>
-          <h2 id="studio-title">Make a fish</h2>
-          <p class="studio-intro" id="sketch-help">Draw with the nose to the right, tail to the left.</p>
+        <button type="button" class="hud open-studio" id="open-studio" aria-controls="studio" aria-expanded="false" hidden><span aria-hidden="true">✎</span> Open drawing dock</button>
+        <section class="studio" id="studio" aria-labelledby="studio-title">
+          <div class="studio-header">
+            <p class="eyebrow studio-index"><span aria-hidden="true">✦</span> Drawing dock</p>
+            <button type="button" id="close-studio" class="dock-close" aria-label="Close drawing dock" title="Close drawing dock">×</button>
+          </div>
+          <h2 id="studio-title">Make a fish<span>.</span></h2>
+          <p class="studio-intro" id="sketch-help">Nose to the right, tail to the left.</p>
           <div class="paper">
             <canvas id="sketch" width="384" height="240" aria-label="Fish drawing pad" aria-describedby="sketch-help">Use Add a sample fish to add a swimmer without drawing.</canvas>
-            <span class="paper-hint" id="paper-hint" aria-hidden="true">Your fish goes here</span>
+            <span class="paper-hint" id="paper-hint" aria-hidden="true">Start with a tail <span>↗</span></span>
           </div>
           <div class="tools">
             <div class="palette" aria-label="Ink colors" role="group">

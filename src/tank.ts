@@ -2,6 +2,7 @@ const capacity = 24;
 const rippleDuration = 1.42;
 const turn = Math.PI * 2;
 const fraction = (value: number) => value - Math.floor(value);
+const starterPositions = [[0.17, 0.33], [3.11, 0.69], [3.85, 0.68]] as const;
 
 type Fish = {
   image: HTMLCanvasElement;
@@ -21,11 +22,13 @@ export class Tank {
   private previous: number | undefined;
   private frame: number | undefined;
   private paused = false;
+  private night = false;
   private pulse?: { x: number; y: number; since: number };
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly onCountChange?: (count: number) => void,
+    private readonly onDraw?: (time: number, night: boolean) => void,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is unavailable');
@@ -47,10 +50,11 @@ export class Tank {
   add(image: HTMLCanvasElement, introduce = false): boolean {
     if (this.full || !image.width || !image.height) return false;
     const index = this.count;
+    const starter = starterPositions[index];
     this.fish.push({
       image,
-      phase: introduce && !this.paused ? 2.64 : 0.35 + index * 2.4,
-      lane: 0.14 + 0.7 * fraction(0.23 + index * 0.618),
+      phase: introduce ? (this.paused ? 0.14 : 2.64) : (starter?.[0] ?? (0.35 + index * 2.4)),
+      lane: introduce && this.paused ? 0.49 : (starter?.[1] ?? (0.14 + 0.7 * fraction(0.23 + index * 0.618))),
       depth: fraction(0.82 + index * 0.37),
       pace: 0.19 + Math.min(2.5, image.width / image.height) * 0.055 + Math.random() * 0.1,
       entered: introduce && !this.paused ? this.time : undefined,
@@ -74,6 +78,11 @@ export class Tank {
     }
   }
 
+  setNight(night: boolean): void {
+    this.night = night;
+    this.draw();
+  }
+
   ripple(x: number, y: number): void {
     if (!this.paused && (!this.pulse || this.time - this.pulse.since >= rippleDuration)) {
       this.pulse = { x, y, since: this.time };
@@ -85,7 +94,7 @@ export class Tank {
     this.width = canvas.clientWidth;
     this.height = canvas.clientHeight;
     if (!this.width || !this.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4_000_000 / (this.width * this.height)));
     const width = Math.max(1, Math.round(this.width * dpr));
     const height = Math.max(1, Math.round(this.height * dpr));
     if (canvas.width !== width) canvas.width = width;
@@ -107,12 +116,14 @@ export class Tank {
   private draw(): void {
     const { ctx, width, height, time, pulse } = this;
     if (!width || !height) return;
+    this.onDraw?.(time, this.night);
     ctx.clearRect(0, 0, width, height);
+    drawWildlife(ctx, width, height, time, this.night);
 
     ctx.lineWidth = 0.85;
     ctx.strokeStyle = '#d9fff6';
     ctx.fillStyle = '#d9fff6';
-    const bubbles = width < 550 ? 12 : 22;
+    const bubbles = width < 550 ? 20 : 39;
     for (let i = 0; i < bubbles; i++) {
       const progress = fraction(i * 0.618 + time * (11 + (i % 5) * 3) / height);
       const x = width * (0.06 + 0.88 * fraction(i * 0.387)) + Math.sin(progress * 9 + i) * 6;
@@ -140,7 +151,7 @@ export class Tank {
     }
 
     for (const { image, phase, lane, depth, entered } of this.fish) {
-      const size = Math.min(161, width * 0.26, height * 0.38) * (0.62 + depth * 0.55);
+      const size = Math.min(275, width * 0.29, height * 0.36) * (0.64 + depth * 0.57);
       const scale = Math.min(size / image.width, size * 0.86 / image.height);
       const w = image.width * scale;
       const h = image.height * scale;
@@ -154,12 +165,9 @@ export class Tank {
         const blend = glide * glide * (3 - 2 * glide);
         const dive = 1 - Math.max(0, 1 - age / 0.32) ** 2;
         x = width * 0.58 * (1 - blend) + x * blend;
-        y = (-h * 0.24 + Math.max(height * 0.21, h * 0.8) * dive) * (1 - blend) + y * blend;
-        const ripple = Math.min(1, age / 0.8);
-        ctx.globalAlpha = 0.66 * (1 - ripple);
-        ctx.beginPath();
-        ctx.ellipse(width * 0.58, height * 0.09, 3 + ripple * 39, 1 + ripple * 10, 0, 0, turn);
-        ctx.stroke();
+        const surface = height * (width <= 520 ? 0.38 : 0.19);
+        y = (surface - h * 0.29 + Math.max(height * 0.22, h * 0.8) * dive) * (1 - blend) + y * blend;
+        this.splash(width * 0.58, surface, age);
       } else if (pulse && pulseAge < rippleDuration) {
         const dx = x - pulse.x * width;
         const dy = y - pulse.y * height;
@@ -203,4 +211,37 @@ export class Tank {
     }
     ctx.globalAlpha = 1;
   }
+
+  private splash(x: number, y: number, age: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = this.night ? '#c29aff' : '#9dffe2';
+    ctx.fillStyle = ctx.strokeStyle;
+    for (let ring = 0; ring < 3; ring++) {
+      const spread = (age - ring * 0.085) / 0.95;
+      if (spread < 0 || spread >= 1) continue;
+      ctx.globalAlpha = 0.82 * (1 - spread) ** 2;
+      ctx.lineWidth = 2 - spread;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 4 + spread * 113, 1.5 + spread * 30, 0, 0, turn);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 28; i++) {
+      const t = age - i % 4 * 0.036;
+      const alpha = Math.max(0, 1 - t / (0.65 + (i % 5) * 0.13));
+      if (t <= 0 || alpha === 0) continue;
+      const direction = i * 2.4;
+      const speed = 49 + (i * 43 % 126);
+      const px = x + Math.cos(direction) * speed * t;
+      const py = y - Math.abs(Math.sin(direction)) * speed * t + 161 * t * t;
+      ctx.globalAlpha = alpha * 0.76;
+      ctx.beginPath();
+      ctx.arc(px, py, 1 + (i % 4) * .65, 0, turn);
+      if (i % 3 === 0) ctx.stroke();
+      else ctx.fill();
+    }
+    ctx.restore();
+  }
 }
+import { drawWildlife } from './creatures';
