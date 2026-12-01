@@ -51,7 +51,7 @@ function setPaused(value: boolean) {
 }
 
 function addFish(image: HTMLCanvasElement, isSample: boolean) {
-  if (!tank.add(image, true)) {
+  if (!tank.add(image, !isSample)) {
     return;
   }
   if (!isSample) sketch.clear();
