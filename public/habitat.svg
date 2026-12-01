@@ -1,0 +1,567 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" preserveAspectRatio="none">
+  <defs>
+    <clipPath id="tank-bounds">
+      <rect x="0" y="0" width="1200" height="720"/>
+    </clipPath>
+
+    <!-- Water column & atmospheric depth -->
+    <linearGradient id="water-base" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#195256"/>
+      <stop offset="24%" stop-color="#0f3c44"/>
+      <stop offset="56%" stop-color="#082730"/>
+      <stop offset="84%" stop-color="#041921"/>
+      <stop offset="100%" stop-color="#020f16"/>
+    </linearGradient>
+
+    <linearGradient id="water-depth" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1c5a57" stop-opacity="0.18"/>
+      <stop offset="28%" stop-color="#0a2e37" stop-opacity="0"/>
+      <stop offset="76%" stop-color="#04141b" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#020b10" stop-opacity="0.58"/>
+    </linearGradient>
+
+    <radialGradient id="sun-bloom" cx="15%" cy="1%" r="58%" fx="12%" fy="0%">
+      <stop offset="0%" stop-color="#d2de92" stop-opacity="0.26"/>
+      <stop offset="22%" stop-color="#8ab97d" stop-opacity="0.14"/>
+      <stop offset="52%" stop-color="#2c6f69" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0a2e36" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="vignette" cx="46%" cy="44%" r="68%">
+      <stop offset="48%" stop-color="#020c12" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#020c12" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#01080c" stop-opacity="0.54"/>
+    </radialGradient>
+
+    <!-- Golden-green shaft lighting -->
+    <linearGradient id="shaft-primary" x1="15%" y1="0%" x2="72%" y2="100%">
+      <stop offset="0%" stop-color="#e5e7a4" stop-opacity="0.20"/>
+      <stop offset="26%" stop-color="#b4cf84" stop-opacity="0.11"/>
+      <stop offset="62%" stop-color="#5a9a7f" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#1c5756" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="shaft-secondary" x1="18%" y1="0%" x2="74%" y2="100%">
+      <stop offset="0%" stop-color="#d7df96" stop-opacity="0.14"/>
+      <stop offset="34%" stop-color="#8ec081" stop-opacity="0.07"/>
+      <stop offset="72%" stop-color="#3f8273" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#13454a" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="shaft-filament" x1="12%" y1="0%" x2="68%" y2="100%">
+      <stop offset="0%" stop-color="#f2efc2" stop-opacity="0.22"/>
+      <stop offset="30%" stop-color="#c3d98d" stop-opacity="0.08"/>
+      <stop offset="68%" stop-color="#66a382" stop-opacity="0.015"/>
+      <stop offset="100%" stop-color="#22605d" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="surface-glint" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#dce4a4" stop-opacity="0.28"/>
+      <stop offset="38%" stop-color="#9dc78c" stop-opacity="0.18"/>
+      <stop offset="75%" stop-color="#4e8c81" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#174950" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="surface-band" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a8c897" stop-opacity="0.16"/>
+      <stop offset="45%" stop-color="#43837b" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0d3840" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Sandy substrate & bottom light pools -->
+    <linearGradient id="sand-far" x1="8%" y1="0%" x2="96%" y2="20%">
+      <stop offset="0%" stop-color="#1a3437"/>
+      <stop offset="30%" stop-color="#2e4742"/>
+      <stop offset="56%" stop-color="#243c3b"/>
+      <stop offset="100%" stop-color="#0d2027"/>
+    </linearGradient>
+
+    <linearGradient id="sand-mid" x1="20%" y1="0%" x2="72%" y2="100%">
+      <stop offset="0%" stop-color="#4e5d4a"/>
+      <stop offset="28%" stop-color="#384a42"/>
+      <stop offset="64%" stop-color="#1d3135"/>
+      <stop offset="100%" stop-color="#0a181f"/>
+    </linearGradient>
+
+    <linearGradient id="sand-fore" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#26393a" stop-opacity="0.88"/>
+      <stop offset="42%" stop-color="#14252a" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#071217" stop-opacity="1"/>
+    </linearGradient>
+
+    <radialGradient id="sand-sunpool" cx="38%" cy="32%" r="48%">
+      <stop offset="0%" stop-color="#c3cc88" stop-opacity="0.28"/>
+      <stop offset="45%" stop-color="#87a16d" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#384d42" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="sand-sunpool-2" cx="56%" cy="42%" r="36%">
+      <stop offset="0%" stop-color="#a8ba7d" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#5d7c61" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1d3236" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="caustic-rib" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d4de99" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#8eb27c" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#457063" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Geological stone gradients -->
+    <linearGradient id="stone-left-main" x1="12%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#425849"/>
+      <stop offset="28%" stop-color="#223738"/>
+      <stop offset="68%" stop-color="#112228"/>
+      <stop offset="100%" stop-color="#081319"/>
+    </linearGradient>
+
+    <linearGradient id="stone-left-lit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#697d59"/>
+      <stop offset="45%" stop-color="#364d42"/>
+      <stop offset="100%" stop-color="#15282c"/>
+    </linearGradient>
+
+    <linearGradient id="stone-right-main" x1="0%" y1="8%" x2="92%" y2="100%">
+      <stop offset="0%" stop-color="#2b4546"/>
+      <stop offset="36%" stop-color="#162b31"/>
+      <stop offset="76%" stop-color="#0c1c22"/>
+      <stop offset="100%" stop-color="#061116"/>
+    </linearGradient>
+
+    <linearGradient id="stone-right-facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#486359"/>
+      <stop offset="48%" stop-color="#20393c"/>
+      <stop offset="100%" stop-color="#0d1f25"/>
+    </linearGradient>
+
+    <linearGradient id="pebble-lit" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#677758"/>
+      <stop offset="50%" stop-color="#2d403d"/>
+      <stop offset="100%" stop-color="#101f24"/>
+    </linearGradient>
+
+    <linearGradient id="pebble-shade" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#354b49"/>
+      <stop offset="55%" stop-color="#182b30"/>
+      <stop offset="100%" stop-color="#09161c"/>
+    </linearGradient>
+
+    <!-- Botanical flora gradients -->
+    <linearGradient id="flora-far-left" x1="20%" y1="0%" x2="60%" y2="100%">
+      <stop offset="0%" stop-color="#194d4d" stop-opacity="0.62"/>
+      <stop offset="55%" stop-color="#0e363c" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#072129" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <linearGradient id="flora-far-right" x1="40%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#113c41" stop-opacity="0.58"/>
+      <stop offset="60%" stop-color="#0a2b32" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#051a22" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <linearGradient id="kelp-left-deep" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#2c6352"/>
+      <stop offset="44%" stop-color="#16423e"/>
+      <stop offset="100%" stop-color="#092327"/>
+    </linearGradient>
+
+    <linearGradient id="kelp-left-sunlit" x1="15%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#6f9460"/>
+      <stop offset="28%" stop-color="#3c6e53"/>
+      <stop offset="68%" stop-color="#1b4640"/>
+      <stop offset="100%" stop-color="#0b262a"/>
+    </linearGradient>
+
+    <linearGradient id="kelp-left-ribbon" x1="10%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#87a467"/>
+      <stop offset="32%" stop-color="#487756"/>
+      <stop offset="72%" stop-color="#1e4942"/>
+      <stop offset="100%" stop-color="#0c282b"/>
+    </linearGradient>
+
+    <linearGradient id="kelp-right-deep" x1="10%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#235650"/>
+      <stop offset="48%" stop-color="#103639"/>
+      <stop offset="100%" stop-color="#061c22"/>
+    </linearGradient>
+
+    <linearGradient id="kelp-right-mid" x1="0%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#376a5c"/>
+      <stop offset="42%" stop-color="#194442"/>
+      <stop offset="100%" stop-color="#082127"/>
+    </linearGradient>
+
+    <linearGradient id="crypt-bronze" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#606947"/>
+      <stop offset="42%" stop-color="#334a3d"/>
+      <stop offset="100%" stop-color="#132628"/>
+    </linearGradient>
+
+    <linearGradient id="crypt-teal" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#386658"/>
+      <stop offset="48%" stop-color="#183d3d"/>
+      <stop offset="100%" stop-color="#091e23"/>
+    </linearGradient>
+
+    <linearGradient id="bladder-glow" x1="20%" y1="15%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#b4bf75"/>
+      <stop offset="55%" stop-color="#5a7b50"/>
+      <stop offset="100%" stop-color="#244237"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#tank-bounds)">
+    <!-- 1. Deep Archival Teal Water Column -->
+    <rect x="0" y="0" width="1200" height="720" fill="url(#water-base)"/>
+    <rect x="0" y="0" width="1200" height="720" fill="url(#water-depth)"/>
+    <rect x="0" y="0" width="1200" height="720" fill="url(#sun-bloom)"/>
+
+    <!-- 2. Subtle Under-Surface Meniscus & Waterline Shimmer (Upper Edge) -->
+    <g id="water-surface">
+      <rect x="0" y="0" width="1200" height="44" fill="url(#surface-band)"/>
+      <path d="M-20,0 L760,0 C645,14 552,10 468,18 C365,28 282,16 175,26 C92,34 32,20 -20,28 Z" fill="url(#surface-glint)" opacity="0.52"/>
+      <path d="M18,6 C110,13 185,5 286,12 C372,18 446,8 548,14" fill="none" stroke="#dce5a8" stroke-width="1.4" stroke-opacity="0.22" stroke-linecap="round"/>
+      <path d="M96,17 C174,22 238,14 328,21 C398,26 456,19 522,22" fill="none" stroke="#a6ca90" stroke-width="1.0" stroke-opacity="0.16" stroke-linecap="round"/>
+      <path d="M510,8 C600,14 686,7 796,13 C865,17 922,11 986,13" fill="none" stroke="#75ab9a" stroke-width="0.9" stroke-opacity="0.12" stroke-linecap="round"/>
+      <ellipse cx="152" cy="11" rx="84" ry="4.5" fill="#e5e9ad" opacity="0.14"/>
+      <ellipse cx="318" cy="15" rx="68" ry="3.5" fill="#c7dc98" opacity="0.11"/>
+      <ellipse cx="478" cy="10" rx="54" ry="2.8" fill="#9bc793" opacity="0.08"/>
+    </g>
+
+    <!-- 3. Golden-Green Angled Shaft Lighting (Upper-Left to Lower-Center) -->
+    <g id="light-shafts">
+      <!-- Broad atmospheric shaft -->
+      <polygon points="10,-10 250,-10 585,635 280,650" fill="url(#shaft-secondary)"/>
+      <!-- Main luminous golden-green shaft -->
+      <polygon points="120,-10 310,-10 685,640 430,655" fill="url(#shaft-primary)"/>
+      <!-- Secondary rightward grazing shaft -->
+      <polygon points="340,-10 475,-10 855,610 680,625" fill="url(#shaft-secondary)" opacity="0.72"/>
+      <!-- Soft far-left shaft illuminating the kelp canopy -->
+      <polygon points="-40,-10 95,-10 285,595 95,605" fill="url(#shaft-secondary)" opacity="0.68"/>
+      <!-- Delicate inner sunbeam filaments for optical refraction -->
+      <polygon points="154,-10 198,-10 515,615 445,625" fill="url(#shaft-filament)"/>
+      <polygon points="244,-10 278,-10 622,600 568,610" fill="url(#shaft-filament)" opacity="0.82"/>
+      <polygon points="382,-10 412,-10 762,560 718,570" fill="url(#shaft-filament)" opacity="0.50"/>
+      <polygon points="58,-10 84,-10 252,510 212,518" fill="url(#shaft-filament)" opacity="0.55"/>
+    </g>
+
+    <!-- 4. Distant Background Flora Silhouettes (Atmospheric Depth) -->
+    <g id="far-flora">
+      <!-- Left distant kelp silhouettes -->
+      <path d="M56,600 C38,490 64,390 48,290 C38,230 56,170 76,126 C72,185 78,248 92,312 C108,388 86,496 98,600 Z" fill="url(#flora-far-left)"/>
+      <path d="M138,602 C142,505 178,428 164,342 C154,282 174,230 202,192 C192,254 198,308 206,368 C215,436 184,518 184,602 Z" fill="url(#flora-far-left)" opacity="0.75"/>
+      <path d="M214,600 C226,530 252,478 248,415 C246,374 264,344 282,324 C272,366 272,406 274,452 C276,506 254,552 246,600 Z" fill="url(#flora-far-left)" opacity="0.52"/>
+
+      <!-- Right distant kelp silhouettes -->
+      <path d="M1076,608 C1084,518 1048,438 1062,354 C1072,294 1054,244 1032,208 C1042,262 1034,316 1024,376 C1012,448 1044,528 1042,608 Z" fill="url(#flora-far-right)"/>
+      <path d="M998,612 C994,548 968,492 978,426 C984,386 968,354 948,332 C956,374 952,414 946,458 C938,510 964,562 968,612 Z" fill="url(#flora-far-right)" opacity="0.65"/>
+      <path d="M1146,604 C1162,502 1126,396 1144,292 C1154,234 1138,186 1116,154 C1126,210 1122,266 1112,328 C1098,414 1118,512 1112,604 Z" fill="url(#flora-far-right)" opacity="0.82"/>
+    </g>
+
+    <!-- 5. Gently Curved Asymmetric Sandy Bottom -->
+    <g id="seabed">
+      <!-- Distant recessed sand bank -->
+      <path d="M-10,554 C115,546 232,566 365,584 C495,602 612,612 738,602 C858,592 958,566 1072,556 C1124,551 1168,554 1210,558 L1210,725 L-10,725 Z" fill="url(#sand-far)"/>
+
+      <!-- Subtle ridge edge catching top light -->
+      <path d="M165,556 C272,566 355,582 478,596 C580,608 668,608 776,597" fill="none" stroke="#6c8064" stroke-width="1.2" stroke-opacity="0.22"/>
+
+      <!-- Main sculpted sand bed -->
+      <path d="M-10,578 C98,570 218,582 346,602 C466,620 584,634 714,622 C838,610 952,584 1078,574 C1132,570 1172,574 1210,580 L1210,725 L-10,725 Z" fill="url(#sand-mid)"/>
+
+      <!-- Warm golden-green light pools projected onto the sandy clearing -->
+      <ellipse cx="456" cy="632" rx="236" ry="52" fill="url(#sand-sunpool)"/>
+      <ellipse cx="642" cy="642" rx="168" ry="38" fill="url(#sand-sunpool-2)"/>
+
+      <!-- Delicate caustic light ribbons resting across the sunlit sand slope -->
+      <g opacity="0.72">
+        <path d="M294,614 C342,604 388,618 446,612 C492,608 534,622 582,616 C540,628 492,618 444,623 C386,629 338,616 294,614 Z" fill="url(#caustic-rib)"/>
+        <path d="M352,638 C406,628 468,644 532,636 C584,630 626,642 674,634 C628,649 576,640 526,647 C462,655 404,642 352,638 Z" fill="url(#caustic-rib)" opacity="0.82"/>
+        <path d="M438,658 C488,651 540,664 598,657 C548,671 492,664 438,658 Z" fill="url(#caustic-rib)" opacity="0.58"/>
+      </g>
+
+      <!-- Foreground shadowed sand swell -->
+      <path d="M-10,658 C124,644 262,658 408,674 C568,691 716,690 864,672 C988,656 1094,644 1210,654 L1210,725 L-10,725 Z" fill="url(#sand-fore)"/>
+
+      <!-- Fine vintage field-journal sediment ripples -->
+      <g fill="none" stroke-linecap="round">
+        <path d="M252,606 C322,614 382,619 456,622" stroke="#99a87a" stroke-width="0.9" stroke-opacity="0.16"/>
+        <path d="M498,628 C578,635 654,634 734,626" stroke="#7c9678" stroke-width="0.9" stroke-opacity="0.13"/>
+        <path d="M326,635 C418,646 502,651 602,648" stroke="#a6b384" stroke-width="0.85" stroke-opacity="0.15"/>
+        <path d="M332,638 C422,649 506,654 606,651" stroke="#08161c" stroke-width="1.2" stroke-opacity="0.26"/>
+        <path d="M562,664 C664,670 762,664 854,650" stroke="#628074" stroke-width="0.8" stroke-opacity="0.11"/>
+        <path d="M566,667 C668,673 766,667 858,653" stroke="#061218" stroke-width="1.2" stroke-opacity="0.28"/>
+        <path d="M188,668 C294,679 398,689 520,694" stroke="#5c7669" stroke-width="0.8" stroke-opacity="0.10"/>
+        <path d="M688,694 C802,688 906,676 1018,664" stroke="#486866" stroke-width="0.8" stroke-opacity="0.10"/>
+      </g>
+
+      <!-- Subtle scattered mineral sand grains & micro-pebbles near margins -->
+      <g opacity="0.48">
+        <ellipse cx="292" cy="619" rx="3.2" ry="1.5" fill="#5e6d53"/>
+        <ellipse cx="308" cy="626" rx="2.1" ry="1.1" fill="#3a4e46"/>
+        <ellipse cx="364" cy="656" rx="2.8" ry="1.3" fill="#4f604e"/>
+        <ellipse cx="381" cy="662" rx="1.8" ry="0.9" fill="#778663"/>
+        <ellipse cx="424" cy="642" rx="2.0" ry="1.0" fill="#6b7b5b"/>
+        <ellipse cx="514" cy="669" rx="2.4" ry="1.1" fill="#3d524c"/>
+        <ellipse cx="628" cy="656" rx="1.9" ry="0.9" fill="#4e6459"/>
+        <ellipse cx="748" cy="640" rx="2.6" ry="1.2" fill="#2c4142"/>
+        <ellipse cx="769" cy="648" rx="3.5" ry="1.6" fill="#394f4c"/>
+        <ellipse cx="812" cy="633" rx="2.2" ry="1.1" fill="#293d3f"/>
+        <ellipse cx="868" cy="659" rx="3.1" ry="1.4" fill="#25393d"/>
+        <ellipse cx="246" cy="669" rx="3.4" ry="1.5" fill="#2f4340"/>
+      </g>
+    </g>
+
+    <!-- 6. Mid-Back Botanical Flora (Tucked Behind Rocks Along Left & Right Margins) -->
+    <g id="mid-flora">
+      <!-- LEFT GROVE: broad undulating kelp ribbons & slender Vallisneria -->
+      <g id="left-mid-kelp">
+        <!-- Tall broad kelp blade rising along far left -->
+        <path d="M24,615 C4,515 28,430 14,330 C3,254 22,174 52,102 C64,158 58,218 72,282 C88,354 62,438 74,522 C79,558 68,590 58,616 Z" fill="url(#kelp-left-deep)"/>
+        <path d="M40,602 C28,506 46,422 39,326 C33,254 44,186 52,116" fill="none" stroke="#6f946a" stroke-width="1.0" stroke-opacity="0.28"/>
+
+        <!-- Graceful inward-sweeping bull-kelp blade -->
+        <path d="M84,610 C74,508 118,412 108,308 C100,224 134,152 178,108 C162,168 158,228 168,292 C180,368 142,456 146,544 C148,574 136,596 122,612 Z" fill="url(#kelp-left-sunlit)"/>
+        <path d="M108,596 C106,500 136,408 134,306 C132,232 150,168 174,118" fill="none" stroke="#9db474" stroke-width="1.1" stroke-opacity="0.34"/>
+        <!-- Subtle botanical edge ruffle lines -->
+        <path d="M114,442 C126,430 140,424 150,418 M126,356 C140,344 154,336 164,328 M132,268 C144,256 155,248 162,240" fill="none" stroke="#a6ba7b" stroke-width="0.7" stroke-opacity="0.22"/>
+
+        <!-- Slender arched Vallisneria ribbons catching the golden light -->
+        <path d="M148,596 C158,504 198,424 196,334 C194,274 218,224 246,192 C230,240 220,288 220,342 C220,424 188,506 174,598 Z" fill="url(#kelp-left-ribbon)"/>
+        <path d="M161,588 C174,502 206,422 208,336 C210,278 226,232 243,200" fill="none" stroke="#b6c684" stroke-width="0.85" stroke-opacity="0.30"/>
+
+        <path d="M188,592 C202,526 232,468 238,402 C242,358 258,324 280,298 C266,340 258,378 254,422 C248,482 222,538 206,594 Z" fill="url(#kelp-left-deep)" opacity="0.88"/>
+
+        <!-- Shorter arched blade bridging into left stones -->
+        <path d="M212,598 C232,548 264,512 292,482 C272,520 250,558 230,602 Z" fill="url(#kelp-left-sunlit)" opacity="0.84"/>
+
+        <!-- Vintage field-journal bladder-kelp (Macrocystis) stem with gas floats -->
+        <g opacity="0.92">
+          <path d="M74,606 C88,530 76,456 98,382 C116,320 108,262 128,214" fill="none" stroke="#2f5e4b" stroke-width="2.1" stroke-linecap="round"/>
+          <!-- Pneumatocysts (tiny oval kelp floats) & paired leaflets -->
+          <ellipse cx="89" cy="468" rx="4.2" ry="6.2" transform="rotate(-18 89 468)" fill="url(#bladder-glow)"/>
+          <path d="M86,464 C66,446 46,434 26,418 C50,422 72,436 89,456 Z" fill="url(#kelp-left-sunlit)"/>
+          <path d="M87,462 C68,448 52,438 34,425" fill="none" stroke="#a6ba7b" stroke-width="0.7" stroke-opacity="0.32"/>
+
+          <ellipse cx="101" cy="392" rx="3.8" ry="5.6" transform="rotate(14 101 392)" fill="url(#bladder-glow)"/>
+          <path d="M103,388 C126,372 150,356 172,336 C150,362 128,380 104,394 Z" fill="url(#kelp-left-ribbon)"/>
+
+          <ellipse cx="106" cy="322" rx="3.5" ry="5.2" transform="rotate(-14 106 322)" fill="url(#bladder-glow)"/>
+          <path d="M104,318 C82,298 62,280 46,258 C72,272 90,290 106,312 Z" fill="url(#kelp-left-sunlit)"/>
+
+          <ellipse cx="116" cy="256" rx="3.1" ry="4.6" transform="rotate(16 116 256)" fill="url(#bladder-glow)"/>
+          <path d="M118,252 C136,238 154,224 168,206 C152,228 136,244 119,258 Z" fill="url(#kelp-left-ribbon)"/>
+        </g>
+      </g>
+
+      <!-- RIGHT MARGIN: darker, sculpted kelp & eelgrass rising along far right -->
+      <g id="right-mid-kelp">
+        <!-- Tall dark kelp blade hugging the far-right edge -->
+        <path d="M1158,618 C1176,522 1148,434 1164,344 C1174,284 1158,228 1134,178 C1122,232 1126,288 1112,350 C1096,422 1120,518 1114,618 Z" fill="url(#kelp-right-deep)"/>
+        <path d="M1142,604 C1150,512 1132,428 1140,342 C1146,282 1142,232 1134,190" fill="none" stroke="#4d8075" stroke-width="1.0" stroke-opacity="0.24"/>
+
+        <!-- Inward-curving secondary kelp frond -->
+        <path d="M1098,612 C1106,530 1072,456 1082,374 C1088,320 1068,274 1042,242 C1048,294 1046,342 1038,396 C1026,466 1054,540 1058,612 Z" fill="url(#kelp-right-mid)"/>
+        <path d="M1078,598 C1080,522 1058,452 1062,376 C1064,326 1056,284 1045,254" fill="none" stroke="#629482" stroke-width="0.9" stroke-opacity="0.26"/>
+
+        <!-- Slender arched blades framing the right rocks -->
+        <path d="M1032,604 C1028,538 998,480 996,418 C995,382 978,354 958,336 C970,374 974,410 976,450 C978,504 998,554 1006,606 Z" fill="url(#kelp-right-deep)" opacity="0.90"/>
+        <path d="M982,608 C974,562 948,524 926,494 C942,530 956,568 962,612 Z" fill="url(#kelp-right-mid)" opacity="0.80"/>
+        <path d="M1186,612 C1198,538 1184,468 1196,396 C1202,360 1192,326 1178,298 C1176,344 1170,388 1164,438 C1156,498 1166,558 1160,612 Z" fill="url(#kelp-right-mid)" opacity="0.85"/>
+      </g>
+    </g>
+
+    <!-- 7. Sculpted Slate & River Rocks (Left & Right Anchors + Subtle Edge Pebbles) -->
+    <g id="hardscape">
+      <!-- LEFT ROCK OUTCROP -->
+      <g id="left-rocks">
+        <!-- Ambient occlusion shadow in sand -->
+        <ellipse cx="118" cy="656" rx="142" ry="26" fill="#040e14" opacity="0.58"/>
+
+        <!-- Back-left tall slate boulder -->
+        <path d="M-12,658 L-12,554 C16,542 48,532 82,540 C114,548 142,576 154,614 L144,658 Z" fill="url(#stone-left-main)"/>
+        <!-- Sunlit upper-left bevel facet -->
+        <path d="M-12,554 C16,542 48,532 82,540 C102,545 120,558 132,574 C102,568 70,564 38,574 C18,580 2,584 -12,588 Z" fill="url(#stone-left-lit)" opacity="0.72"/>
+        <!-- Fine lithographic geological strata -->
+        <path d="M8,576 C36,566 68,568 98,582 M4,606 C38,596 76,600 114,616 M18,632 C54,624 88,628 122,640" fill="none" stroke="#809774" stroke-width="0.8" stroke-opacity="0.20"/>
+        <path d="M12,581 C42,572 72,575 104,590 M8,612 C44,604 82,608 118,624" fill="none" stroke="#040d12" stroke-width="1.2" stroke-opacity="0.42"/>
+
+        <!-- Mid-left angular river stone -->
+        <path d="M76,658 C82,622 104,594 136,584 C168,574 202,584 224,608 C236,622 242,640 238,656 C190,666 130,668 76,658 Z" fill="url(#stone-left-main)"/>
+        <path d="M104,606 C122,588 152,580 182,586 C198,590 212,600 220,612 C192,604 160,602 128,614 C116,618 108,616 104,606 Z" fill="url(#stone-left-lit)" opacity="0.68"/>
+        <path d="M114,624 C146,614 178,616 208,630 M102,644 C140,636 178,640 214,648" fill="none" stroke="#050e13" stroke-width="1.1" stroke-opacity="0.44"/>
+        <path d="M122,604 C150,596 178,598 202,608" fill="none" stroke="#99ad80" stroke-width="0.8" stroke-opacity="0.24"/>
+
+        <!-- Low front-left smooth rock -->
+        <path d="M-8,696 C6,660 40,634 86,632 C128,630 162,650 174,678 C134,698 56,706 -8,696 Z" fill="url(#stone-left-main)"/>
+        <path d="M22,652 C46,636 82,630 116,638 C134,642 148,652 158,664 C124,654 84,654 48,664 C34,668 24,662 22,652 Z" fill="url(#stone-left-lit)" opacity="0.54"/>
+        <path d="M36,672 C74,664 114,668 148,680" fill="none" stroke="#040d12" stroke-width="1.2" stroke-opacity="0.46"/>
+
+        <!-- Small flanking river stone -->
+        <ellipse cx="260" cy="650" rx="26" ry="12" transform="rotate(-6 260 650)" fill="#050f15" opacity="0.46"/>
+        <path d="M234,648 C238,634 254,626 270,629 C282,632 288,642 284,650 C268,656 248,656 234,648 Z" fill="url(#pebble-lit)"/>
+        <path d="M244,637 C254,632 266,632 276,637" fill="none" stroke="#a0b082" stroke-width="0.75" stroke-opacity="0.28"/>
+      </g>
+
+      <!-- RIGHT ROCK OUTCROP -->
+      <g id="right-rocks">
+        <!-- Ambient occlusion shadow in sand -->
+        <ellipse cx="1062" cy="656" rx="164" ry="28" fill="#030b10" opacity="0.62"/>
+
+        <!-- Back-right terraced slate ridge -->
+        <path d="M1214,666 L1214,548 C1176,538 1138,544 1104,562 C1074,578 1052,606 1044,642 L1068,666 Z" fill="url(#stone-right-main)"/>
+        <path d="M1214,548 C1176,538 1138,544 1104,562 C1086,572 1072,586 1062,602 C1094,588 1132,578 1172,580 C1190,581 1204,582 1214,584 Z" fill="url(#stone-right-facet)" opacity="0.64"/>
+        <path d="M1192,576 C1154,570 1118,578 1086,598 M1196,608 C1156,604 1116,612 1080,628" fill="none" stroke="#040c11" stroke-width="1.2" stroke-opacity="0.46"/>
+        <path d="M1184,568 C1148,563 1116,572 1088,588" fill="none" stroke="#5f867b" stroke-width="0.8" stroke-opacity="0.22"/>
+
+        <!-- Mid-right prominent sloped stone -->
+        <path d="M928,656 C936,620 966,588 1004,578 C1038,570 1074,582 1098,608 C1114,626 1122,644 1116,662 C1054,672 986,670 928,656 Z" fill="url(#stone-right-main)"/>
+        <path d="M952,610 C974,588 1004,578 1038,584 C1056,588 1072,598 1084,610 C1050,602 1012,604 978,616 C966,620 956,618 952,610 Z" fill="url(#stone-right-facet)" opacity="0.72"/>
+        <path d="M968,628 C1006,616 1046,618 1084,634 M954,648 C996,640 1042,644 1088,654" fill="none" stroke="#030b10" stroke-width="1.2" stroke-opacity="0.48"/>
+        <path d="M976,602 C1006,593 1036,594 1064,604" fill="none" stroke="#769888" stroke-width="0.8" stroke-opacity="0.24"/>
+
+        <!-- Foreground right low dark stone -->
+        <path d="M1054,696 C1066,662 1098,638 1142,636 C1174,634 1198,644 1214,660 L1214,704 C1164,710 1102,708 1054,696 Z" fill="url(#stone-right-main)"/>
+        <path d="M1076,662 C1098,644 1130,636 1164,642 C1184,646 1200,654 1212,664 C1178,656 1138,658 1102,668 C1088,672 1078,670 1076,662 Z" fill="url(#stone-right-facet)" opacity="0.48"/>
+
+        <!-- Smaller stepping stones tapering into right-center sand -->
+        <ellipse cx="904" cy="656" rx="34" ry="13" transform="rotate(6 904 656)" fill="#040c11" opacity="0.50"/>
+        <path d="M872,654 C878,636 898,626 918,630 C934,634 942,646 936,658 C916,664 890,664 872,654 Z" fill="url(#pebble-shade)"/>
+        <path d="M884,640 C896,633 910,633 924,640" fill="none" stroke="#64867d" stroke-width="0.75" stroke-opacity="0.24"/>
+
+        <ellipse cx="838" cy="664" rx="18" ry="7.5" transform="rotate(-4 838 664)" fill="#040d12" opacity="0.42"/>
+        <path d="M820,662 C824,653 836,648 848,650 C856,652 860,659 856,664 C844,668 830,668 820,662 Z" fill="url(#pebble-shade)"/>
+      </g>
+
+      <!-- Subtle Mid-Left Sand Accent Pebbles (Leaving Central Clearing Wide Open) -->
+      <g id="accent-pebbles">
+        <ellipse cx="332" cy="645" rx="14" ry="5.8" fill="#061217" opacity="0.38"/>
+        <path d="M319,644 C322,637 331,634 340,636 C346,638 348,642 345,646 C336,649 326,648 319,644 Z" fill="url(#pebble-lit)"/>
+
+        <ellipse cx="356" cy="652" rx="8.5" ry="3.8" fill="#061217" opacity="0.34"/>
+        <path d="M348,651 C350,647 356,645 361,647 C365,648 365,651 363,653 C357,655 352,654 348,651 Z" fill="url(#pebble-lit)" opacity="0.88"/>
+
+        <ellipse cx="786" cy="656" rx="10.5" ry="4.4" fill="#050f14" opacity="0.36"/>
+        <path d="M776,655 C779,650 786,648 793,650 C797,651 798,654 795,657 C788,659 781,658 776,655 Z" fill="url(#pebble-shade)"/>
+      </g>
+    </g>
+
+    <!-- 8. Foreground Botanical Accents (Rosettes, Sea-Ferns & Crisp Margin Blades) -->
+    <g id="foreground-flora">
+      <!-- LEFT FOREGROUND: delicate botanical pinnate fern & crisp rosette tucked beside rocks -->
+      <g id="left-fore-plants">
+        <!-- Fine pinnate sea-fern arching gracefully over left stone shoulder -->
+        <g opacity="0.92">
+          <path d="M162,642 C174,598 196,558 228,524" fill="none" stroke="#2c5d49" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M174,606 C158,596 146,586 138,576 C152,582 164,592 175,602 Z" fill="#2c5e4b"/>
+          <path d="M178,598 C194,590 208,586 220,582 C206,592 192,598 179,602 Z" fill="#3b6e54"/>
+          <path d="M185,580 C169,568 158,558 150,546 C164,554 176,564 187,576 Z" fill="#3c6f54"/>
+          <path d="M190,572 C206,564 220,560 232,556 C218,566 204,572 191,576 Z" fill="#4f805b"/>
+          <path d="M198,556 C186,544 178,534 172,522 C184,530 194,540 201,552 Z" fill="#53845d"/>
+          <path d="M204,548 C218,542 230,538 240,535 C228,544 216,550 205,552 Z" fill="#659162"/>
+          <path d="M214,536 C206,526 200,518 197,508 C206,515 212,524 217,533 Z" fill="#6f9866"/>
+        </g>
+
+        <!-- Low Cryptocoryne-style broad rosette leaves nestled at the left rock foot -->
+        <path d="M148,666 C132,640 120,612 126,584 C146,606 160,636 162,668 Z" fill="url(#crypt-bronze)"/>
+        <path d="M146,660 C138,636 132,614 130,592" fill="none" stroke="#99a473" stroke-width="0.75" stroke-opacity="0.34"/>
+
+        <path d="M164,668 C166,638 182,608 206,586 C204,616 192,646 178,670 Z" fill="url(#crypt-teal)"/>
+        <path d="M170,664 C178,638 188,616 202,594" fill="none" stroke="#7aa487" stroke-width="0.75" stroke-opacity="0.30"/>
+
+        <path d="M180,670 C196,648 220,630 248,622 C232,644 210,664 190,674 Z" fill="url(#crypt-bronze)" opacity="0.92"/>
+        <path d="M186,668 C204,652 222,638 242,628" fill="none" stroke="#a8b07b" stroke-width="0.7" stroke-opacity="0.30"/>
+
+        <!-- Far-left dark framing blades anchoring the bottom-left corner -->
+        <path d="M-6,718 C6,646 -2,582 14,514 C22,478 38,448 56,426 C44,470 42,516 48,566 C54,622 36,674 28,718 Z" fill="url(#kelp-left-deep)"/>
+        <path d="M18,718 C32,662 48,614 78,574 C66,620 56,670 48,718 Z" fill="url(#crypt-teal)" opacity="0.92"/>
+        <path d="M62,718 C72,684 94,658 122,642 C106,672 94,696 86,718 Z" fill="url(#crypt-bronze)" opacity="0.86"/>
+
+        <!-- Whisper-thin grass tuft bridging into the sand -->
+        <g fill="none" stroke-linecap="round" opacity="0.76">
+          <path d="M276,656 C272,638 266,622 256,608" stroke="#3c6b53" stroke-width="1.5"/>
+          <path d="M282,658 C286,638 294,622 308,610" stroke="#53815d" stroke-width="1.4"/>
+          <path d="M288,659 C298,646 310,638 324,632" stroke="#477357" stroke-width="1.1"/>
+        </g>
+      </g>
+
+      <!-- RIGHT FOREGROUND: shadowed bronze-olive rosettes & corner framing kelp -->
+      <g id="right-fore-plants">
+        <!-- Broad Cryptocoryne rosette nestled between the right boulders -->
+        <path d="M976,664 C956,636 930,612 898,600 C920,628 944,654 966,668 Z" fill="url(#crypt-bronze)"/>
+        <path d="M968,660 C950,638 930,620 906,606" fill="none" stroke="#8c986c" stroke-width="0.75" stroke-opacity="0.28"/>
+
+        <path d="M992,666 C982,630 966,596 942,572 C952,606 964,640 978,668 Z" fill="url(#crypt-teal)"/>
+        <path d="M984,660 C974,630 962,604 946,580" fill="none" stroke="#669382" stroke-width="0.75" stroke-opacity="0.26"/>
+
+        <path d="M1008,668 C1012,634 1024,602 1044,578 C1040,612 1030,644 1018,670 Z" fill="url(#crypt-bronze)" opacity="0.90"/>
+        <path d="M1014,662 C1018,634 1028,608 1040,586" fill="none" stroke="#85926a" stroke-width="0.7" stroke-opacity="0.24"/>
+
+        <path d="M1022,670 C1042,648 1068,634 1094,628 C1074,650 1052,666 1032,674 Z" fill="url(#crypt-teal)" opacity="0.88"/>
+
+        <!-- Fine sea-fern sprig tucked at the right rocky crevice -->
+        <g opacity="0.84">
+          <path d="M1066,660 C1054,618 1038,582 1012,550" fill="none" stroke="#224e49" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M1054,626 C1068,618 1080,610 1090,602 C1076,610 1064,618 1053,624 Z" fill="#24534c"/>
+          <path d="M1048,616 C1032,610 1018,606 1006,604 C1020,612 1034,618 1047,620 Z" fill="#2f6055"/>
+          <path d="M1040,596 C1054,586 1064,578 1072,568 C1058,576 1048,586 1038,594 Z" fill="#2d5d53"/>
+          <path d="M1032,586 C1018,580 1006,576 996,574 C1008,582 1020,588 1031,590 Z" fill="#3a6b5d"/>
+          <path d="M1022,568 C1032,558 1040,550 1046,542 C1034,550 1026,558 1019,566 Z" fill="#3f7061"/>
+        </g>
+
+        <!-- Far-right deep framing blades anchoring the bottom-right corner -->
+        <path d="M1206,718 C1194,644 1204,574 1188,504 C1180,468 1164,438 1146,416 C1158,464 1160,512 1154,564 C1148,622 1164,674 1172,718 Z" fill="url(#kelp-right-deep)"/>
+        <path d="M1178,718 C1166,668 1152,626 1126,592 C1136,634 1146,676 1154,718 Z" fill="url(#crypt-teal)" opacity="0.90"/>
+
+        <!-- Subtle grass tuft at the inner edge of the right stones -->
+        <g fill="none" stroke-linecap="round" opacity="0.72">
+          <path d="M878,660 C872,642 864,628 852,616" stroke="#2f5d55" stroke-width="1.4"/>
+          <path d="M886,662 C886,644 890,628 898,616" stroke="#3c6b5e" stroke-width="1.2"/>
+          <path d="M872,662 C860,650 848,642 834,638" stroke="#254c49" stroke-width="1.1"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- 9. Tasteful Suspended Marine Motes (Concentrated Gently in the Light Shafts) -->
+    <g id="suspended-motes">
+      <!-- Warm sunlit motes drifting inside the golden-green shafts -->
+      <circle cx="148" cy="96" r="1.8" fill="#e5e8ad" opacity="0.34"/>
+      <circle cx="192" cy="144" r="1.2" fill="#d8e39e" opacity="0.38"/>
+      <circle cx="236" cy="82" r="2.2" fill="#eef0be" opacity="0.22"/>
+      <circle cx="274" cy="176" r="1.4" fill="#d5e09b" opacity="0.32"/>
+      <circle cx="318" cy="118" r="1.0" fill="#e4e8aa" opacity="0.36"/>
+      <circle cx="216" cy="242" r="1.6" fill="#cce096" opacity="0.28"/>
+      <circle cx="294" cy="264" r="2.1" fill="#d8e29f" opacity="0.18"/>
+      <circle cx="362" cy="210" r="1.3" fill="#c7dc94" opacity="0.30"/>
+      <circle cx="418" cy="156" r="1.1" fill="#d3e09d" opacity="0.24"/>
+      <circle cx="334" cy="336" r="1.5" fill="#bfd892" opacity="0.24"/>
+      <circle cx="396" cy="304" r="1.9" fill="#d4df9e" opacity="0.16"/>
+      <circle cx="458" cy="252" r="1.1" fill="#b7d48f" opacity="0.24"/>
+      <circle cx="268" cy="388" r="1.2" fill="#b5d38e" opacity="0.26"/>
+      <circle cx="424" cy="402" r="1.6" fill="#c8db97" opacity="0.19"/>
+      <circle cx="496" cy="356" r="1.0" fill="#a8cb8f" opacity="0.22"/>
+      <circle cx="534" cy="436" r="1.4" fill="#b6d290" opacity="0.18"/>
+      <circle cx="378" cy="478" r="1.3" fill="#bfd693" opacity="0.22"/>
+      <circle cx="468" cy="512" r="1.7" fill="#ccd996" opacity="0.17"/>
+      <circle cx="574" cy="494" r="1.1" fill="#a2c68f" opacity="0.18"/>
+      <circle cx="314" cy="532" r="1.1" fill="#bdd491" opacity="0.22"/>
+      <circle cx="518" cy="558" r="1.4" fill="#c7d694" opacity="0.16"/>
+
+      <!-- Sparse cool-teal ambient motes in the deeper water column -->
+      <circle cx="624" cy="188" r="1.2" fill="#88bfb5" opacity="0.18"/>
+      <circle cx="712" cy="244" r="1.5" fill="#7cb5ac" opacity="0.14"/>
+      <circle cx="668" cy="348" r="1.0" fill="#83bbb1" opacity="0.16"/>
+      <circle cx="784" cy="306" r="1.3" fill="#73ada6" opacity="0.14"/>
+      <circle cx="852" cy="212" r="1.1" fill="#6da7a1" opacity="0.13"/>
+      <circle cx="736" cy="462" r="1.4" fill="#77b0a7" opacity="0.15"/>
+      <circle cx="842" cy="418" r="1.0" fill="#6ba49e" opacity="0.14"/>
+      <circle cx="924" cy="368" r="1.3" fill="#6aa29c" opacity="0.14"/>
+      <circle cx="974" cy="476" r="1.1" fill="#72aaa1" opacity="0.16"/>
+      <circle cx="118" cy="316" r="1.2" fill="#b5d38e" opacity="0.24"/>
+      <circle cx="164" cy="462" r="1.4" fill="#a8c98c" opacity="0.20"/>
+    </g>
+
+    <!-- 10. Subtle Edge Vignette for Archival Depth (Full Bleed, No Rounded Corners) -->
+    <rect x="0" y="0" width="1200" height="720" fill="url(#vignette)"/>
+  </g>
+</svg>

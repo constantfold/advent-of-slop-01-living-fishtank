@@ -3,20 +3,76 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <meta name="theme-color" content="#f6f1e7" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2319584f'/%3E%3Cpath d='M10 16 5 11v10l5-5c5-7 12-6 17 0-5 6-12 7-17 0Z' fill='%23f3c878'/%3E%3Ccircle cx='22' cy='15' r='1.2' fill='%2319584f'/%3E%3C/svg%3E" />
+    <title>Living Fishtank — A little world in ink</title>
+    <meta name="description" content="Draw a fish and watch it swim. A little interactive aquarium for Advent of AI Slop." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Living Fishtank — A little world in ink" />
+    <meta property="og:description" content="Draw a fish and watch it swim in a little world of your own making." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <!-- day: the day of December this was made for, 1 to 24. -->
     <advent-badge day="1"></advent-badge>
-    <main id="app"></main>
+    <main class="page">
+      <header class="masthead">
+        <p class="eyebrow edition"><span aria-hidden="true">✦</span> An interactive aquatic exhibit <span class="edition-no">/ No. 01</span></p>
+        <h1>Living <em>Fishtank</em></h1>
+        <p class="lede">Draw a fish. Give it a little world to swim in.</p>
+      </header>
+
+      <div class="exhibit">
+        <section class="tank" id="tank" aria-label="Aquarium">
+          <div class="tank-frame">
+            <img class="habitat" src="./habitat.svg" alt="" />
+            <canvas id="swimmers" aria-hidden="true"></canvas>
+            <div class="tank-caption" aria-hidden="true"><span class="live-dot"></span> The aquarium</div>
+            <button type="button" class="pause" id="pause" aria-label="Pause aquarium animation">
+              <span id="motion-icon" aria-hidden="true">Ⅱ</span><span id="motion-label">Pause</span>
+            </button>
+            <div class="tank-count" id="fish-count">0 fish</div>
+            <button type="button" class="ripple" id="ripple">Make a ripple <span aria-hidden="true">◉</span></button>
+          </div>
+          <div class="tank-foot eyebrow"><span>Fig. 01 <span class="accent">/</span> An aquarium in motion</span><span>Tap the water</span></div>
+        </section>
+
+        <section class="studio" aria-labelledby="studio-title">
+          <p class="eyebrow studio-index"><span aria-hidden="true">✦</span> The drawing desk</p>
+          <h2 id="studio-title">Make a fish</h2>
+          <p class="studio-intro" id="sketch-help">Draw with the nose to the right, tail to the left.</p>
+          <div class="paper">
+            <canvas id="sketch" width="384" height="240" aria-label="Fish drawing pad" aria-describedby="sketch-help">Use Add a sample fish to add a swimmer without drawing.</canvas>
+            <span class="paper-hint" id="paper-hint" aria-hidden="true">Your fish goes here</span>
+          </div>
+          <div class="tools">
+            <div class="palette" aria-label="Ink colors" role="group">
+              <button type="button" style="--ink:#176f65" data-color="#176f65" aria-label="Teal ink" aria-pressed="true"></button>
+              <button type="button" style="--ink:#c8553d" data-color="#c8553d" aria-label="Coral ink" aria-pressed="false"></button>
+              <button type="button" style="--ink:#e7ad43" data-color="#e7ad43" aria-label="Gold ink" aria-pressed="false"></button>
+              <button type="button" style="--ink:#7663a0" data-color="#7663a0" aria-label="Violet ink" aria-pressed="false"></button>
+              <button type="button" style="--ink:#242d32" data-color="#242d32" aria-label="Black ink" aria-pressed="false"></button>
+            </div>
+            <div class="edits" aria-label="Drawing tools" role="group">
+              <button type="button" id="eraser" aria-label="Eraser" title="Eraser" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 13.5 8.7-8.7a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L11 19H9l-4.5-2.7a1.8 1.8 0 0 1 0-2.8ZM8 10l6 6m-3 3h9"/></svg></button>
+              <button type="button" id="undo" aria-label="Undo last stroke" title="Undo last stroke" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+              <button type="button" id="clear" aria-label="Clear drawing" title="Clear drawing" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5V3h6v2M5 6h14m-2 0-1 14H8L7 6m3 4v6m4-6v6"/></svg></button>
+            </div>
+          </div>
+          <button type="button" class="release" id="release" disabled>Release fish <span aria-hidden="true">↗</span></button>
+          <div class="studio-foot">
+            <button type="button" class="sample" id="sample">Add a sample fish</button>
+            <a class="jump" href="#tank" hidden id="see-tank">See tank ↑</a>
+          </div>
+          <p class="notice" id="notice" role="status" aria-atomic="true"></p>
+        </section>
+      </div>
+      <noscript><p>Turn on JavaScript to draw fish and bring the aquarium to life.</p></noscript>
+    </main>
   </body>
 </html>
