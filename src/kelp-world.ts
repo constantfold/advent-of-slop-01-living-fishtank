@@ -3,19 +3,12 @@ const H = 720;
 const TAU = Math.PI * 2;
 
 type Rng = () => number;
-
 type Pt = { x: number; y: number };
-
 type Rgb = readonly [number, number, number];
 
 type CliffConfig = {
   side: -1 | 1;
-  topInset: number;
-  midInset: number;
-  baseInset: number;
-  topY: number;
-  floorY: number;
-  ridgeAmp: number;
+  profile: ReadonlyArray<readonly [number, number]>; // [y, insetFromEdge]
   strataTilt: number;
   depth: number; // 0 = far, 1 = foreground
   bodyStops: readonly [string, string, string];
@@ -23,7 +16,7 @@ type CliffConfig = {
   shadowFacet: string;
   strataLight: string;
   strataDark: string;
-  rimColor: string;
+  ledgeHighlight: string;
   mossColor: string;
   creviceColor: string;
   detail: number;
@@ -38,9 +31,10 @@ type KelpFrondConfig = {
   swayFreq: number;
   swayPhase: number;
   scale: number;
-  depth: number; // 0 = distant mist, 1 = foreground hero
+  depth: number; // 0 = far haze, 1 = foreground hero
   blades: number;
-  sunDir: -1 | 1; // which side faces the sunlit canyon center
+  sunDir: -1 | 1;
+  currentBias: number; // gentle underwater current drift on leaves
   hasHoldfast: boolean;
   alpha?: number;
 };
@@ -76,25 +70,44 @@ function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 }
 
-/** Center x of the winding sunken sand canyon path for normalized depth t in [0 = far throat, 1 = foreground bottom]. */
+function sampleProfile(profile: ReadonlyArray<readonly [number, number]>, y: number): number {
+  const first = profile[0];
+  const last = profile[profile.length - 1];
+  if (!first || !last) return 0;
+  if (y <= first[0]) return first[1];
+  if (y >= last[0]) return last[1];
+  for (let i = 0; i < profile.length - 1; i++) {
+    const a = profile[i];
+    const b = profile[i + 1];
+    if (!a || !b) continue;
+    if (y >= a[0] && y <= b[0]) {
+      const t = smoothstep(a[0], b[0], y);
+      return lerp(a[1], b[1], t);
+    }
+  }
+  return last[1];
+}
+
+/** Center x of the winding sunken sand canyon path for depth t in [0 = distant bend, 1 = bottom foreground]. */
 function sandPathCenterX(t: number): number {
-  return 642 + Math.sin(t * 2.55 - 0.55) * 46 - Math.pow(t, 1.45) * 26;
+  // Curves gracefully from a slightly right-of-center canyon bend down toward center-left foreground
+  return 674 - Math.pow(t, 0.88) * 68 + Math.sin(t * 3.1 + 0.4) * (36 * (0.35 + t * 0.65));
 }
 
-/** Half-width of the sunken sand path at normalized depth t in [0, 1]. */
+/** Half-width of the sunken sand path at depth t in [0, 1]. */
 function sandPathHalfWidth(t: number): number {
-  return 34 + Math.pow(t, 1.72) * 320;
+  return 18 + Math.pow(t, 1.82) * 338;
 }
 
-/** Y coordinate along the sunken sand path for normalized depth t in [0, 1]. */
+/** Y coordinate along the sunken sand path for depth t in [0, 1]. */
 function sandPathY(t: number): number {
-  return lerp(458, H + 12, Math.pow(t, 0.92));
+  return lerp(466, H + 18, Math.pow(t, 0.94));
 }
 
 /**
- * Paints an original cinematic static background for Kelp Canyon onto a fixed
+ * Paints an original cinematic static background for Kelp Canyon on a fixed
  * 1280x720 normalized Canvas 2D context. Full-frame opaque, seeded procedural,
- * single-pass paint designed to leave mid-water legible for live animation.
+ * single-pass paint leaving mid-water calm and legible for animated swimmers.
  */
 export function paintKelp(ctx: CanvasRenderingContext2D): void {
   const rng = createRng(0x4b454c50); // 'KELP'
@@ -104,97 +117,97 @@ export function paintKelp(ctx: CanvasRenderingContext2D): void {
   ctx.rect(0, 0, W, H);
   ctx.clip();
 
-  // 1. Opaque emerald water column, surface sheen & warm canyon zenith bloom
+  // 1. Opaque emerald water column, surface shimmer & warm sunlit canyon opening
   paintWaterAtmosphere(ctx, rng);
 
-  // 2. Distant canyon walls & hazy far kelp cathedral receding into the glowing throat
+  // 2. Distant staggered canyon walls & misty far kelp cathedral receding into the bend
   paintFarCanyon(ctx, rng);
   paintFarKelpForest(ctx, rng);
 
-  // 3. Warm sunlit canyon mist & volumetric shafts slicing into the corridor
-  paintWarmMistAndShafts(ctx, rng, 0.55);
+  // 3. Warm golden-emerald mist & volumetric sunbeams pouring down the canyon corridor
+  paintWarmMistAndShafts(ctx, rng, 0.62);
 
-  // 4. Mid-distance layered stratified canyon cliffs & mid-far kelp spires
+  // 4. Mid-far stratified canyon cliff walls (asymmetric geology & sunlit ridges) + receding kelp
   paintMidFarCliffs(ctx, rng);
   paintMidFarKelp(ctx, rng);
 
-  // 5. Mid-canyon atmospheric haze veil to keep mid-water clean & legible
-  paintMidWaterLegibilityVeil(ctx);
+  // 5. Soft atmospheric haze veil across the canyon throat to ensure mid-water legibility
+  paintMidWaterHaze(ctx);
 
-  // 6. Sunken winding sand path, perspective ripples, caustics & floor geology
+  // 6. Canyon seabed & winding sunken sand path melting naturally into distant warm mist
   paintSunkenSandFloor(ctx, rng);
 
-  // 7. Midground sculpted canyon buttresses, ledges, boulders & micro flora
+  // 7. Midground sculpted canyon cliff buttresses, terraced ledges, boulders & micro flora
   paintMidgroundCliffsAndBoulders(ctx, rng);
 
-  // 8. Towering midground giant kelp fronds with detailed leaves & pneumatocysts
+  // 8. Towering giant kelp cathedral columns along canyon shoulders with detailed ruffled leaves
   paintMidgroundKelp(ctx, rng);
 
-  // 9. Soft foreground mist pools, secondary light kiss & suspended micro-motes
+  // 9. Low warm mist hugging the sunken sand bend, secondary light kiss & delicate motes
   paintLowMistAndMotes(ctx, rng);
 
-  // 10. Foreground framing canyon outcrops, hero giant kelp curtains & vignette
+  // 10. Foreground framing basalt outcrops, hero giant kelp silhouettes & atmospheric vignette
   paintForegroundFraming(ctx, rng);
 
   ctx.restore();
 }
 
 function paintWaterAtmosphere(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Fully opaque deep emerald canyon water gradient
-  const baseGrad = ctx.createLinearGradient(W * 0.44, 0, W * 0.56, H);
-  baseGrad.addColorStop(0, '#1f6a58');
-  baseGrad.addColorStop(0.16, '#145349');
-  baseGrad.addColorStop(0.42, '#0b3939');
-  baseGrad.addColorStop(0.72, '#062428');
-  baseGrad.addColorStop(1, '#021216');
+  // Guaranteed 100% opaque base emerald water column
+  const baseGrad = ctx.createLinearGradient(W * 0.46, 0, W * 0.54, H);
+  baseGrad.addColorStop(0, '#216e5a');
+  baseGrad.addColorStop(0.18, '#14544a');
+  baseGrad.addColorStop(0.46, '#0b3939');
+  baseGrad.addColorStop(0.76, '#062327');
+  baseGrad.addColorStop(1, '#021015');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Lateral depth darkening so the central canyon corridor glows softly
+  // Lateral canyon shading so outer walls sit in richer viridian shadow
   const sideGrad = ctx.createLinearGradient(0, 0, W, 0);
-  sideGrad.addColorStop(0, 'rgba(2, 16, 20, 0.52)');
-  sideGrad.addColorStop(0.26, 'rgba(5, 29, 32, 0.14)');
-  sideGrad.addColorStop(0.5, 'rgba(34, 118, 92, 0.14)');
-  sideGrad.addColorStop(0.74, 'rgba(5, 29, 32, 0.16)');
-  sideGrad.addColorStop(1, 'rgba(2, 14, 18, 0.58)');
+  sideGrad.addColorStop(0, 'rgba(2, 15, 19, 0.56)');
+  sideGrad.addColorStop(0.24, 'rgba(5, 28, 32, 0.16)');
+  sideGrad.addColorStop(0.52, 'rgba(38, 126, 98, 0.14)');
+  sideGrad.addColorStop(0.78, 'rgba(5, 28, 32, 0.18)');
+  sideGrad.addColorStop(1, 'rgba(2, 13, 18, 0.60)');
   ctx.fillStyle = sideGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Warm emerald-gold zenith bloom pouring down the canyon opening
-  const zenith = ctx.createRadialGradient(W * 0.49, -35, 18, W * 0.5, 110, 560);
-  zenith.addColorStop(0, 'rgba(218, 232, 152, 0.44)');
-  zenith.addColorStop(0.24, 'rgba(136, 198, 134, 0.25)');
-  zenith.addColorStop(0.55, 'rgba(42, 126, 102, 0.11)');
+  // Warm golden-emerald zenith bloom filtering through the surface canopy gap
+  const zenith = ctx.createRadialGradient(W * 0.51, -28, 22, W * 0.51, 118, 560);
+  zenith.addColorStop(0, 'rgba(232, 238, 162, 0.48)');
+  zenith.addColorStop(0.24, 'rgba(148, 206, 138, 0.26)');
+  zenith.addColorStop(0.55, 'rgba(46, 132, 104, 0.12)');
   zenith.addColorStop(1, 'rgba(10, 48, 48, 0)');
   ctx.fillStyle = zenith;
   ctx.fillRect(0, 0, W, H);
 
-  // Secondary warm glow deeper in the canyon throat (atmospheric perspective focal point)
-  const throatGlow = ctx.createRadialGradient(W * 0.5, 360, 12, W * 0.5, 365, 340);
-  throatGlow.addColorStop(0, 'rgba(166, 208, 138, 0.24)');
-  throatGlow.addColorStop(0.45, 'rgba(72, 152, 120, 0.11)');
-  throatGlow.addColorStop(1, 'rgba(10, 48, 48, 0)');
-  ctx.fillStyle = throatGlow;
-  ctx.fillRect(W * 0.15, 60, W * 0.7, 560);
+  // Distant warm amber-jade scatter in the deep canyon throat
+  const throat = ctx.createRadialGradient(670, 405, 16, 665, 415, 320);
+  throat.addColorStop(0, 'rgba(202, 222, 148, 0.28)');
+  throat.addColorStop(0.42, 'rgba(92, 168, 126, 0.14)');
+  throat.addColorStop(1, 'rgba(12, 50, 50, 0)');
+  ctx.fillStyle = throat;
+  ctx.fillRect(280, 110, 760, 520);
 
-  // Subtle rippled water surface band along the very top
-  const surfaceGrad = ctx.createLinearGradient(0, 0, 0, 96);
-  surfaceGrad.addColorStop(0, 'rgba(202, 234, 168, 0.26)');
-  surfaceGrad.addColorStop(0.32, 'rgba(98, 178, 138, 0.12)');
-  surfaceGrad.addColorStop(1, 'rgba(18, 76, 70, 0)');
-  ctx.fillStyle = surfaceGrad;
-  ctx.fillRect(0, 0, W, 96);
+  // Gentle water surface shimmer arcs near top edge
+  const surf = ctx.createLinearGradient(0, 0, 0, 88);
+  surf.addColorStop(0, 'rgba(218, 240, 174, 0.28)');
+  surf.addColorStop(0.38, 'rgba(104, 182, 138, 0.11)');
+  surf.addColorStop(1, 'rgba(16, 72, 66, 0)');
+  ctx.fillStyle = surf;
+  ctx.fillRect(0, 0, W, 88);
 
   ctx.save();
   ctx.lineCap = 'round';
-  for (let i = 0; i < 16; i++) {
-    const y = 6 + i * 3.8 + rng() * 4;
-    const span = 120 + rng() * 240;
-    const cx = W * (0.24 + rng() * 0.52);
-    const arch = 3 + rng() * 5;
-    const fade = 1 - y / 88;
-    ctx.strokeStyle = `rgba(222, 240, 176, ${(0.04 + fade * 0.11).toFixed(3)})`;
-    ctx.lineWidth = 1.2 + fade * 1.4;
+  for (let i = 0; i < 18; i++) {
+    const y = 5 + i * 3.6 + rng() * 3.5;
+    const span = 110 + rng() * 250;
+    const cx = W * (0.26 + rng() * 0.48);
+    const arch = 2.5 + rng() * 4.5;
+    const fade = clamp(1 - y / 84, 0, 1);
+    ctx.strokeStyle = `rgba(232, 244, 182, ${(0.035 + fade * 0.11).toFixed(3)})`;
+    ctx.lineWidth = 1.0 + fade * 1.4;
     ctx.beginPath();
     ctx.moveTo(cx - span * 0.5, y);
     ctx.quadraticCurveTo(cx, y - arch, cx + span * 0.5, y + (rng() - 0.5) * 3);
@@ -204,138 +217,187 @@ function paintWaterAtmosphere(ctx: CanvasRenderingContext2D, rng: Rng): void {
 }
 
 function paintFarCanyon(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Distant misty canyon spires framing the narrow glowing central gap
-  const drawFarWall = (
+  // Asymmetric distant canyon promontories creating a winding perspective bend
+  const drawHazySpur = (
     side: -1 | 1,
-    reachTop: number,
-    reachMid: number,
-    reachBot: number,
-    colorTop: string,
-    colorBot: string,
-    rimAlpha: number,
+    profile: ReadonlyArray<readonly [number, number]>,
+    topColor: string,
+    botColor: string,
+    litColor: string,
+    strataAlpha: number,
   ) => {
-    const startX = side === -1 ? -20 : W + 20;
-    const steps = 26;
+    const edgeX = side === -1 ? -24 : W + 24;
+    const steps = 30;
     const pts: Pt[] = [];
-
     for (let i = 0; i <= steps; i++) {
       const f = i / steps;
-      const y = lerp(-10, 560, f);
-      const profile =
-        f < 0.5
-          ? lerp(reachTop, reachMid, smoothstep(0, 0.5, f))
-          : lerp(reachMid, reachBot, smoothstep(0.5, 1, f));
+      const y = lerp(-12, 545, f);
+      const base = sampleProfile(profile, y);
       const crag =
-        Math.sin(f * 15 + side * 1.9) * 18 +
-        Math.cos(f * 31 - side * 0.7) * 9 +
-        (rng() - 0.5) * 14;
-      const x = side === -1 ? profile + crag : W - (profile + crag);
-      pts.push({ x, y });
+        Math.sin(f * 13.5 + side * 1.6) * 14 +
+        Math.cos(f * 29.0 - side * 0.9) * 6 +
+        (rng() - 0.5) * 8;
+      pts.push({
+        x: side === -1 ? base + crag : W - (base + crag),
+        y,
+      });
     }
 
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(startX, -10);
-    for (const pt of pts) ctx.lineTo(pt.x, pt.y);
-    ctx.lineTo(startX, 580);
+    ctx.moveTo(edgeX, -12);
+    for (const p of pts) ctx.lineTo(p.x, p.y);
+    ctx.lineTo(edgeX, 560);
     ctx.closePath();
 
     const grad = ctx.createLinearGradient(
-      side === -1 ? reachMid : W - reachMid,
-      40,
-      side === -1 ? 40 : W - 40,
+      side === -1 ? 620 : 660,
+      30,
+      side === -1 ? 180 : 1100,
       540,
     );
-    grad.addColorStop(0, colorTop);
-    grad.addColorStop(1, colorBot);
+    grad.addColorStop(0, topColor);
+    grad.addColorStop(1, botColor);
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Faint misty geological strata shelves on distant canyon wall
     ctx.save();
     ctx.clip();
-    ctx.strokeStyle = 'rgba(164, 212, 166, 0.08)';
-    ctx.lineWidth = 2;
-    for (let s = 0; s < 9; s++) {
-      const sy = 55 + s * 54 + (rng() - 0.5) * 14;
-      const tilt = side * 18;
-      ctx.beginPath();
-      ctx.moveTo(startX, sy - tilt);
-      ctx.quadraticCurveTo(
-        side === -1 ? reachMid * 0.55 : W - reachMid * 0.55,
-        sy + 6,
-        side === -1 ? reachMid + 50 : W - reachMid - 50,
-        sy + tilt,
-      );
-      ctx.stroke();
-    }
-    ctx.restore();
 
-    // Soft backlit atmospheric edge glow
-    ctx.strokeStyle = `rgba(182, 224, 164, ${rimAlpha.toFixed(3)})`;
-    ctx.lineWidth = 2.2;
+    // Soft sunlit inner slope plane (painterly rim, no wireframe outline)
+    ctx.fillStyle = litColor;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++) {
-      const pt = pts[i];
-      if (!pt) continue;
-      if (i === 0) ctx.moveTo(pt.x, pt.y);
-      else ctx.lineTo(pt.x, pt.y);
+      const p = pts[i];
+      if (!p) continue;
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
     }
-    ctx.stroke();
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      if (!p) continue;
+      ctx.lineTo(p.x - side * (22 + Math.sin(i * 0.6) * 10), p.y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle undulating sedimentary ledges visible through the mist
+    for (let s = 0; s < 7; s++) {
+      const sy = 64 + s * 62 + (rng() - 0.5) * 18;
+      const tilt = side * (22 + rng() * 18);
+      const h = 5 + rng() * 9;
+      const midX = side === -1 ? 420 : 860;
+      const bend = (rng() - 0.5) * 18;
+      const fade = 0.45 + 0.55 * (1 - Math.abs(s / 6 - 0.45));
+      ctx.fillStyle = `rgba(176, 218, 164, ${(strataAlpha * fade * 0.72).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(edgeX, sy - tilt);
+      ctx.quadraticCurveTo(midX, sy + bend, side === -1 ? 720 : 560, sy + tilt);
+      ctx.lineTo(side === -1 ? 720 : 560, sy + tilt + h);
+      ctx.quadraticCurveTo(midX, sy + bend + h * 1.15, edgeX, sy - tilt + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
     ctx.restore();
   };
 
-  // Very far silhouette canyon walls framing the distant passage
-  drawFarWall(-1, 460, 565, 598, 'rgba(34, 98, 84, 0.52)', 'rgba(12, 54, 54, 0.62)', 0.14);
-  drawFarWall(1, 455, 558, 592, 'rgba(32, 95, 82, 0.52)', 'rgba(11, 51, 52, 0.62)', 0.14);
+  // Very far canyon bend wall peeking across the back gap
+  drawHazySpur(
+    -1,
+    [
+      [-12, 515],
+      [140, 560],
+      [290, 622],
+      [410, 646],
+      [545, 685],
+    ],
+    'rgba(48, 118, 96, 0.36)',
+    'rgba(18, 68, 64, 0.50)',
+    'rgba(188, 224, 158, 0.10)',
+    0.055,
+  );
 
-  // Far submerged canyon sill / distant sand saddle closing the horizon gap
-  const sillGrad = ctx.createLinearGradient(0, 420, 0, 545);
-  sillGrad.addColorStop(0, 'rgba(42, 108, 92, 0.55)');
-  sillGrad.addColorStop(0.5, 'rgba(20, 68, 64, 0.72)');
-  sillGrad.addColorStop(1, 'rgba(9, 39, 42, 0.92)');
+  // Distant right canyon buttress staggered slightly closer
+  drawHazySpur(
+    1,
+    [
+      [-12, 435],
+      [150, 488],
+      [310, 535],
+      [430, 558],
+      [545, 590],
+    ],
+    'rgba(34, 96, 84, 0.54)',
+    'rgba(12, 52, 52, 0.68)',
+    'rgba(172, 214, 152, 0.11)',
+    0.065,
+  );
+
+  // Distant left canyon promontory
+  drawHazySpur(
+    -1,
+    [
+      [-12, 420],
+      [130, 472],
+      [270, 520],
+      [395, 552],
+      [545, 578],
+    ],
+    'rgba(30, 88, 78, 0.58)',
+    'rgba(10, 46, 48, 0.72)',
+    'rgba(170, 212, 148, 0.12)',
+    0.07,
+  );
+
+  // Soft distant seabed sill closing the horizon gap
+  const sillGrad = ctx.createLinearGradient(0, 430, 0, 545);
+  sillGrad.addColorStop(0, 'rgba(46, 112, 92, 0.48)');
+  sillGrad.addColorStop(0.45, 'rgba(20, 66, 62, 0.76)');
+  sillGrad.addColorStop(1, 'rgba(9, 38, 42, 0.94)');
   ctx.fillStyle = sillGrad;
   ctx.beginPath();
-  ctx.moveTo(0, 550);
-  ctx.lineTo(0, 472);
-  ctx.bezierCurveTo(320, 442, 480, 465, 640, 458);
-  ctx.bezierCurveTo(800, 452, 960, 440, W, 468);
-  ctx.lineTo(W, 550);
+  ctx.moveTo(0, 555);
+  ctx.lineTo(0, 462);
+  ctx.bezierCurveTo(280, 444, 510, 470, 675, 462);
+  ctx.bezierCurveTo(840, 454, 1020, 438, W, 464);
+  ctx.lineTo(W, 555);
   ctx.closePath();
   ctx.fill();
 }
 
 function paintFarKelpForest(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Tiny distant giant kelp columns receding down the glowing canyon corridor
+  // Subtle distant kelp columns rising in the misty canyon corridor,
+  // scaling naturally smaller toward the vanishing bend.
   const farPositions = [
-    { x: 540, y: 472, h: 310, s: 0.25 },
-    { x: 566, y: 468, h: 350, s: 0.22 },
-    { x: 598, y: 463, h: 270, s: 0.18 },
-    { x: 678, y: 462, h: 295, s: 0.19 },
-    { x: 708, y: 468, h: 365, s: 0.23 },
-    { x: 736, y: 474, h: 325, s: 0.26 },
-    { x: 492, y: 482, h: 420, s: 0.30 },
-    { x: 786, y: 484, h: 430, s: 0.31 },
+    { x: 548, y: 482, h: 335, s: 0.24, a: 0.34 },
+    { x: 582, y: 472, h: 295, s: 0.20, a: 0.28 },
+    { x: 618, y: 468, h: 250, s: 0.16, a: 0.22 },
+    { x: 702, y: 466, h: 275, s: 0.18, a: 0.25 },
+    { x: 734, y: 474, h: 345, s: 0.23, a: 0.33 },
+    { x: 768, y: 482, h: 390, s: 0.27, a: 0.38 },
+    { x: 504, y: 492, h: 410, s: 0.29, a: 0.40 },
   ];
 
   for (const k of farPositions) {
-    const sunDir: -1 | 1 = k.x < W * 0.5 ? 1 : -1;
     drawKelpFrond(
       ctx,
       {
-        baseX: k.x + (rng() - 0.5) * 10,
+        baseX: k.x + (rng() - 0.5) * 8,
         baseY: k.y,
-        height: k.h * (0.92 + rng() * 0.18),
-        lean: (rng() - 0.5) * 26 + (k.x < W * 0.5 ? 12 : -12),
-        swayAmp: 7 + rng() * 8,
-        swayFreq: 2.2 + rng() * 1.1,
+        height: k.h * (0.92 + rng() * 0.16),
+        lean: 16 + (rng() - 0.5) * 22,
+        swayAmp: 8 + rng() * 7,
+        swayFreq: 2.0 + rng() * 1.0,
         swayPhase: rng() * TAU,
         scale: k.s,
         depth: 0.08,
         blades: 11,
-        sunDir,
+        sunDir: k.x < 650 ? 1 : -1,
+        currentBias: 0.16,
         hasHoldfast: false,
-        alpha: 0.42,
+        alpha: k.a,
       },
       rng,
     );
@@ -349,12 +411,12 @@ function paintWarmMistAndShafts(
 ): void {
   ctx.save();
 
-  // Warm sunlit canyon mist clouds drifting between the distant walls
+  // Warm sunlit amber-emerald mist plumes drifting through the canyon throat
   const mists = [
-    { x: 640, y: 315, rx: 320, ry: 175, c0: [198, 224, 152] as Rgb, a: 0.16 * intensity },
-    { x: 540, y: 405, rx: 280, ry: 135, c0: [182, 214, 144] as Rgb, a: 0.15 * intensity },
-    { x: 750, y: 425, rx: 270, ry: 125, c0: [152, 206, 154] as Rgb, a: 0.13 * intensity },
-    { x: 635, y: 485, rx: 340, ry: 105, c0: [212, 224, 156] as Rgb, a: 0.18 * intensity },
+    { x: 660, y: 365, rx: 310, ry: 170, c0: [216, 230, 152] as Rgb, a: 0.19 * intensity },
+    { x: 565, y: 430, rx: 260, ry: 125, c0: [198, 218, 146] as Rgb, a: 0.16 * intensity },
+    { x: 760, y: 445, rx: 250, ry: 115, c0: [164, 210, 154] as Rgb, a: 0.14 * intensity },
+    { x: 672, y: 472, rx: 220, ry: 72, c0: [232, 232, 162] as Rgb, a: 0.24 * intensity },
   ];
 
   for (const m of mists) {
@@ -363,7 +425,7 @@ function paintWarmMistAndShafts(
     ctx.scale(1, m.ry / m.rx);
     const g = ctx.createRadialGradient(0, 0, 8, 0, 0, m.rx);
     g.addColorStop(0, rgba(m.c0, m.a));
-    g.addColorStop(0.52, rgba(m.c0, m.a * 0.42));
+    g.addColorStop(0.5, rgba(m.c0, m.a * 0.44));
     g.addColorStop(1, rgba(m.c0, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -372,23 +434,23 @@ function paintWarmMistAndShafts(
     ctx.restore();
   }
 
-  // Volumetric angled emerald-gold sunbeams descending through the kelp canopy
+  // Diagonal sunlit god-rays slicing down from the upper-left-center canopy break
   const shafts = [
-    { topX: 460, topW: 52, botX: 375, botW: 135, len: 590, alpha: 0.13 },
-    { topX: 545, topW: 78, botX: 520, botW: 215, len: 675, alpha: 0.18 },
-    { topX: 635, topW: 92, botX: 660, botW: 255, len: 700, alpha: 0.20 },
-    { topX: 735, topW: 64, botX: 815, botW: 185, len: 640, alpha: 0.14 },
-    { topX: 825, topW: 44, botX: 930, botW: 125, len: 540, alpha: 0.09 },
+    { topX: 475, topW: 54, botX: 395, botW: 135, len: 590, alpha: 0.12 },
+    { topX: 558, topW: 86, botX: 535, botW: 225, len: 685, alpha: 0.18 },
+    { topX: 648, topW: 96, botX: 682, botW: 265, len: 710, alpha: 0.20 },
+    { topX: 745, topW: 62, botX: 830, botW: 185, len: 635, alpha: 0.13 },
+    { topX: 832, topW: 42, botX: 938, botW: 120, len: 530, alpha: 0.08 },
   ];
 
   ctx.globalCompositeOperation = 'screen';
   for (const s of shafts) {
-    const jitter = (rng() - 0.5) * 14;
+    const jitter = (rng() - 0.5) * 12;
     const grad = ctx.createLinearGradient(s.topX, 0, s.botX, s.len);
-    grad.addColorStop(0, `rgba(232, 240, 168, ${(s.alpha * intensity).toFixed(3)})`);
-    grad.addColorStop(0.32, `rgba(176, 218, 146, ${(s.alpha * 0.68 * intensity).toFixed(3)})`);
-    grad.addColorStop(0.72, `rgba(96, 178, 134, ${(s.alpha * 0.24 * intensity).toFixed(3)})`);
-    grad.addColorStop(1, 'rgba(32, 110, 96, 0)');
+    grad.addColorStop(0, `rgba(238, 242, 170, ${(s.alpha * intensity).toFixed(3)})`);
+    grad.addColorStop(0.32, `rgba(182, 222, 148, ${(s.alpha * 0.66 * intensity).toFixed(3)})`);
+    grad.addColorStop(0.72, `rgba(98, 178, 134, ${(s.alpha * 0.22 * intensity).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(28, 104, 92, 0)');
 
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -400,17 +462,17 @@ function paintWarmMistAndShafts(
     ctx.fill();
   }
 
-  // Delicate crisp light filaments inside the main canyon shafts
-  for (let i = 0; i < 7; i++) {
-    const tx = 485 + i * 52 + (rng() - 0.5) * 18;
-    const drift = (tx - 615) * 0.36;
-    const len = 380 + rng() * 240;
-    const wTop = 5 + rng() * 10;
-    const wBot = 18 + rng() * 26;
+  // Fine shimmering sunlit filaments
+  for (let i = 0; i < 6; i++) {
+    const tx = 500 + i * 54 + (rng() - 0.5) * 16;
+    const drift = (tx - 610) * 0.34;
+    const len = 370 + rng() * 235;
+    const wTop = 4 + rng() * 9;
+    const wBot = 16 + rng() * 24;
     const g = ctx.createLinearGradient(tx, 0, tx + drift, len);
-    g.addColorStop(0, `rgba(244, 248, 198, ${(0.12 * intensity).toFixed(3)})`);
-    g.addColorStop(0.45, `rgba(180, 224, 152, ${(0.055 * intensity).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(72, 160, 126, 0)');
+    g.addColorStop(0, `rgba(248, 250, 204, ${(0.11 * intensity).toFixed(3)})`);
+    g.addColorStop(0.45, `rgba(186, 226, 152, ${(0.05 * intensity).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(68, 156, 124, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(tx - wTop * 0.5, -8);
@@ -425,28 +487,31 @@ function paintWarmMistAndShafts(
 }
 
 function paintMidFarCliffs(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Mid-distance layered canyon walls receding into the emerald mist
+  // Asymmetric mid-distance canyon cliffs with pronounced geological ledges & stepped ridges
   drawStratifiedCliff(
     ctx,
     {
       side: -1,
-      topInset: 305,
-      midInset: 430,
-      baseInset: 488,
-      topY: -10,
-      floorY: 545,
-      ridgeAmp: 24,
-      strataTilt: 0.14,
-      depth: 0.36,
-      bodyStops: ['#1e554d', '#113b3c', '#082328'],
-      litFacet: 'rgba(136, 184, 134, 0.18)',
-      shadowFacet: 'rgba(3, 18, 22, 0.36)',
-      strataLight: 'rgba(134, 182, 136, 0.13)',
-      strataDark: 'rgba(4, 20, 24, 0.32)',
-      rimColor: 'rgba(172, 214, 148, 0.28)',
-      mossColor: 'rgba(84, 142, 92, 0.24)',
-      creviceColor: 'rgba(3, 16, 20, 0.44)',
-      detail: 0.65,
+      profile: [
+        [-12, 295],
+        [95, 365],
+        [185, 340],
+        [275, 428],
+        [365, 405],
+        [455, 468],
+        [560, 505],
+      ],
+      strataTilt: 0.16,
+      depth: 0.38,
+      bodyStops: ['#20594e', '#113c3d', '#072228'],
+      litFacet: 'rgba(154, 196, 138, 0.22)',
+      shadowFacet: 'rgba(3, 18, 22, 0.38)',
+      strataLight: 'rgba(142, 188, 138, 0.16)',
+      strataDark: 'rgba(3, 20, 24, 0.34)',
+      ledgeHighlight: 'rgba(188, 220, 150, 0.34)',
+      mossColor: 'rgba(84, 146, 88, 0.26)',
+      creviceColor: 'rgba(3, 16, 20, 0.48)',
+      detail: 0.72,
     },
     rng,
   );
@@ -455,38 +520,40 @@ function paintMidFarCliffs(ctx: CanvasRenderingContext2D, rng: Rng): void {
     ctx,
     {
       side: 1,
-      topInset: 315,
-      midInset: 424,
-      baseInset: 482,
-      topY: -10,
-      floorY: 548,
-      ridgeAmp: 26,
-      strataTilt: -0.13,
-      depth: 0.36,
-      bodyStops: ['#1c524b', '#0f383a', '#072126'],
-      litFacet: 'rgba(130, 180, 132, 0.17)',
-      shadowFacet: 'rgba(3, 18, 22, 0.38)',
-      strataLight: 'rgba(128, 178, 134, 0.13)',
-      strataDark: 'rgba(4, 19, 24, 0.34)',
-      rimColor: 'rgba(168, 212, 148, 0.26)',
-      mossColor: 'rgba(78, 138, 90, 0.24)',
-      creviceColor: 'rgba(3, 15, 20, 0.44)',
-      detail: 0.65,
+      profile: [
+        [-12, 275],
+        [115, 315],
+        [220, 388],
+        [315, 362],
+        [415, 432],
+        [495, 458],
+        [565, 495],
+      ],
+      strataTilt: -0.14,
+      depth: 0.38,
+      bodyStops: ['#1d544b', '#0f383a', '#062026'],
+      litFacet: 'rgba(146, 190, 134, 0.20)',
+      shadowFacet: 'rgba(3, 17, 22, 0.40)',
+      strataLight: 'rgba(136, 182, 134, 0.15)',
+      strataDark: 'rgba(3, 18, 23, 0.36)',
+      ledgeHighlight: 'rgba(180, 214, 146, 0.32)',
+      mossColor: 'rgba(78, 140, 86, 0.25)',
+      creviceColor: 'rgba(3, 15, 20, 0.48)',
+      detail: 0.72,
     },
     rng,
   );
 }
 
 function paintMidFarKelp(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Mid-distance kelp columns anchored along the inner canyon ledges,
-  // scaling up gently from the distant forest while leaving the center clear.
-  const fronds: Array<{ x: number; y: number; h: number; lean: number; s: number }> = [
-    { x: 378, y: 545, h: 525, lean: 24, s: 0.44 },
-    { x: 422, y: 530, h: 485, lean: 14, s: 0.39 },
-    { x: 462, y: 516, h: 430, lean: -12, s: 0.34 },
-    { x: 822, y: 518, h: 440, lean: 14, s: 0.35 },
-    { x: 862, y: 532, h: 495, lean: -18, s: 0.40 },
-    { x: 906, y: 546, h: 535, lean: -28, s: 0.45 },
+  // Staggered mid-far kelp spires scaling smoothly up from the distant forest
+  // while leaving dramatic cliff geology windows exposed!
+  const fronds: Array<{ x: number; y: number; h: number; lean: number; s: number; a: number }> = [
+    { x: 405, y: 540, h: 520, lean: 36, s: 0.42, a: 0.68 },
+    { x: 454, y: 518, h: 455, lean: 24, s: 0.35, a: 0.58 },
+    { x: 832, y: 514, h: 435, lean: 20, s: 0.34, a: 0.56 },
+    { x: 878, y: 534, h: 515, lean: -14, s: 0.41, a: 0.68 },
+    { x: 922, y: 552, h: 565, lean: -28, s: 0.46, a: 0.74 },
   ];
 
   for (const f of fronds) {
@@ -497,132 +564,177 @@ function paintMidFarKelp(ctx: CanvasRenderingContext2D, rng: Rng): void {
         baseY: f.y,
         height: f.h,
         lean: f.lean,
-        swayAmp: 12 + rng() * 10,
-        swayFreq: 1.9 + rng() * 0.9,
+        swayAmp: 14 + rng() * 9,
+        swayFreq: 1.7 + rng() * 0.8,
         swayPhase: rng() * TAU,
         scale: f.s,
-        depth: 0.35,
+        depth: 0.36,
         blades: 15,
         sunDir: f.x < W * 0.5 ? 1 : -1,
+        currentBias: 0.22,
         hasHoldfast: false,
-        alpha: 0.72,
+        alpha: f.a,
       },
       rng,
     );
   }
 }
 
-function paintMidWaterLegibilityVeil(ctx: CanvasRenderingContext2D): void {
-  // Soft atmospheric veil across the middle water column so distant canyon geology
-  // recedes cleanly and foreground animated fish pop effortlessly.
-  const veil = ctx.createRadialGradient(W * 0.5, H * 0.43, 60, W * 0.5, H * 0.43, 520);
-  veil.addColorStop(0, 'rgba(32, 108, 92, 0.18)');
-  veil.addColorStop(0.55, 'rgba(18, 72, 68, 0.12)');
+function paintMidWaterHaze(ctx: CanvasRenderingContext2D): void {
+  // Subtle luminous jade mist separating the distant canyon from foreground action
+  const veil = ctx.createRadialGradient(W * 0.51, H * 0.43, 55, W * 0.51, H * 0.44, 510);
+  veil.addColorStop(0, 'rgba(38, 114, 94, 0.17)');
+  veil.addColorStop(0.55, 'rgba(18, 72, 68, 0.10)');
   veil.addColorStop(1, 'rgba(8, 36, 40, 0)');
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, W, H);
 }
 
 function paintSunkenSandFloor(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Base canyon seabed spanning the lower floor under the cliffs and sand channel
+  // Continuous canyon seabed basin beneath cliffs and sunken sand path
   ctx.save();
-  const bedTopY = 470;
   ctx.beginPath();
-  ctx.moveTo(-10, H + 10);
-  ctx.lineTo(-10, 520);
-  for (let i = 0; i <= 32; i++) {
-    const f = i / 32;
-    const x = lerp(-10, W + 10, f);
-    // Low trough in the middle where the sunken sand path runs, rising toward canyon walls
-    const bank = Math.pow(Math.abs(f - 0.5) * 2, 1.55) * 56;
-    const wave = Math.sin(f * 13.5 + 0.4) * 5 + Math.cos(f * 27 - 0.9) * 2.5;
-    const y = 472 - bank + wave + (f > 0.32 && f < 0.68 ? 14 : 0);
+  ctx.moveTo(-12, H + 12);
+  ctx.lineTo(-12, 510);
+  for (let i = 0; i <= 36; i++) {
+    const f = i / 36;
+    const x = lerp(-12, W + 12, f);
+    const bank = Math.pow(Math.abs(f - 0.52) * 2, 1.5) * 62;
+    const wave = Math.sin(f * 12 + 0.6) * 5 + Math.cos(f * 25 - 0.8) * 2.5;
+    const y = 480 - bank + wave;
     ctx.lineTo(x, y);
   }
-  ctx.lineTo(W + 10, H + 10);
+  ctx.lineTo(W + 12, H + 12);
   ctx.closePath();
 
-  const bedGrad = ctx.createLinearGradient(0, bedTopY, 0, H);
-  bedGrad.addColorStop(0, '#194642');
-  bedGrad.addColorStop(0.35, '#123334');
-  bedGrad.addColorStop(0.75, '#092025');
-  bedGrad.addColorStop(1, '#041217');
+  const bedGrad = ctx.createLinearGradient(0, 465, 0, H);
+  bedGrad.addColorStop(0, '#1c4d46');
+  bedGrad.addColorStop(0.32, '#123536');
+  bedGrad.addColorStop(0.74, '#081f24');
+  bedGrad.addColorStop(1, '#041216');
   ctx.fillStyle = bedGrad;
   ctx.fill();
+
+  // Subtle rocky talus undulations & shadowed seabed shelves flanking the sunken path
+  ctx.save();
+  ctx.clip();
+  const shelves = [
+    { x: 468, y: 520, rx: 125, ry: 28, rot: 0.14, c: 'rgba(6, 28, 32, 0.42)' },
+    { x: 525, y: 562, rx: 95, ry: 22, rot: 0.18, c: 'rgba(4, 22, 26, 0.46)' },
+    { x: 432, y: 556, rx: 112, ry: 26, rot: 0.08, c: 'rgba(66, 118, 92, 0.16)' },
+    { x: 822, y: 518, rx: 128, ry: 28, rot: -0.15, c: 'rgba(6, 28, 32, 0.42)' },
+    { x: 786, y: 560, rx: 96, ry: 22, rot: -0.18, c: 'rgba(4, 22, 26, 0.46)' },
+    { x: 868, y: 552, rx: 114, ry: 26, rot: -0.09, c: 'rgba(64, 114, 90, 0.16)' },
+  ];
+  for (const sh of shelves) {
+    ctx.fillStyle = sh.c;
+    ctx.beginPath();
+    ctx.ellipse(sh.x, sh.y, sh.rx, sh.ry, sh.rot, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.restore();
 
-  // Sunken winding sand path receding into the misty canyon throat
-  const pathSamples = 28;
+  // Build winding sunken sand channel polygon with organic curved banks
+  const samples = 32;
   const leftEdge: Pt[] = [];
   const rightEdge: Pt[] = [];
-  for (let i = 0; i <= pathSamples; i++) {
-    const t = i / pathSamples;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
     const cy = sandPathY(t);
     const cx = sandPathCenterX(t);
     const hw = sandPathHalfWidth(t);
-    const edgeNoiseL = Math.sin(t * 14 + 0.8) * hw * 0.08;
-    const edgeNoiseR = Math.cos(t * 12.5 - 0.4) * hw * 0.08;
-    leftEdge.push({ x: cx - hw + edgeNoiseL, y: cy });
-    rightEdge.push({ x: cx + hw + edgeNoiseR, y: cy });
+    const nL = Math.sin(t * 11 + 0.5) * hw * 0.11 + Math.cos(t * 21) * hw * 0.04;
+    const nR = Math.cos(t * 10 - 0.7) * hw * 0.11 + Math.sin(t * 19) * hw * 0.04;
+    leftEdge.push({ x: cx - hw + nL, y: cy });
+    rightEdge.push({ x: cx + hw + nR, y: cy });
   }
 
+  // Soft outer sand-bank feather (blends sand smoothly into surrounding talus seabed)
   ctx.save();
   ctx.beginPath();
   for (let i = 0; i < leftEdge.length; i++) {
-    const pt = leftEdge[i];
-    if (!pt) continue;
-    if (i === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
+    const p = leftEdge[i];
+    if (!p) continue;
+    const expand = 14 + (i / samples) * 34;
+    if (i === 0) ctx.moveTo(p.x - expand, p.y);
+    else ctx.lineTo(p.x - expand, p.y);
   }
   for (let i = rightEdge.length - 1; i >= 0; i--) {
-    const pt = rightEdge[i];
-    if (!pt) continue;
-    ctx.lineTo(pt.x, pt.y);
+    const p = rightEdge[i];
+    if (!p) continue;
+    const expand = 14 + (i / samples) * 34;
+    ctx.lineTo(p.x + expand, p.y);
   }
   ctx.closePath();
 
-  // Warm sunlit sunken sand gradient (hazy olive-emerald far, warm ochre-sand mid, deep teal-sand near)
-  const sandGrad = ctx.createLinearGradient(W * 0.5, 456, W * 0.5, H);
-  sandGrad.addColorStop(0, '#5a8169');
-  sandGrad.addColorStop(0.24, '#708462');
-  sandGrad.addColorStop(0.56, '#4f6856');
-  sandGrad.addColorStop(0.84, '#2a4642');
-  sandGrad.addColorStop(1, '#12282d');
+  const bankGrad = ctx.createLinearGradient(0, 464, 0, H);
+  bankGrad.addColorStop(0, 'rgba(66, 114, 92, 0.0)');
+  bankGrad.addColorStop(0.18, 'rgba(68, 102, 82, 0.34)');
+  bankGrad.addColorStop(0.65, 'rgba(34, 64, 58, 0.42)');
+  bankGrad.addColorStop(1, 'rgba(14, 34, 38, 0.48)');
+  ctx.fillStyle = bankGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // Main sunken sand channel (feathered seamlessly at the distant bend via alpha stop 0!)
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < leftEdge.length; i++) {
+    const p = leftEdge[i];
+    if (!p) continue;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  for (let i = rightEdge.length - 1; i >= 0; i--) {
+    const p = rightEdge[i];
+    if (!p) continue;
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+
+  const sandGrad = ctx.createLinearGradient(W * 0.5, 464, W * 0.5, H);
+  sandGrad.addColorStop(0, 'rgba(122, 162, 126, 0.0)');
+  sandGrad.addColorStop(0.10, 'rgba(128, 156, 118, 0.78)');
+  sandGrad.addColorStop(0.32, '#7b8e68');
+  sandGrad.addColorStop(0.60, '#516a56');
+  sandGrad.addColorStop(0.86, '#274340');
+  sandGrad.addColorStop(1, '#10252a');
   ctx.fillStyle = sandGrad;
   ctx.fill();
 
   ctx.save();
   ctx.clip();
 
-  // Soft cliff-shadow falloff darkening the outer flanks of the sunken path
-  const flankShadowL = ctx.createLinearGradient(250, 560, 560, 560);
-  flankShadowL.addColorStop(0, 'rgba(3, 18, 22, 0.72)');
-  flankShadowL.addColorStop(0.55, 'rgba(6, 26, 30, 0.22)');
-  flankShadowL.addColorStop(1, 'rgba(6, 26, 30, 0)');
-  ctx.fillStyle = flankShadowL;
-  ctx.fillRect(180, 450, 420, 280);
+  // Soft cliff-cast shadows hugging the left and right edges of the sunken path
+  const shL = ctx.createLinearGradient(230, 580, 565, 580);
+  shL.addColorStop(0, 'rgba(3, 18, 22, 0.78)');
+  shL.addColorStop(0.55, 'rgba(6, 26, 30, 0.26)');
+  shL.addColorStop(1, 'rgba(6, 26, 30, 0)');
+  ctx.fillStyle = shL;
+  ctx.fillRect(160, 460, 430, 270);
 
-  const flankShadowR = ctx.createLinearGradient(1040, 560, 720, 560);
-  flankShadowR.addColorStop(0, 'rgba(3, 18, 22, 0.72)');
-  flankShadowR.addColorStop(0.55, 'rgba(6, 26, 30, 0.22)');
-  flankShadowR.addColorStop(1, 'rgba(6, 26, 30, 0)');
-  ctx.fillStyle = flankShadowR;
-  ctx.fillRect(680, 450, 420, 280);
+  const shR = ctx.createLinearGradient(1040, 580, 730, 580);
+  shR.addColorStop(0, 'rgba(3, 18, 22, 0.78)');
+  shR.addColorStop(0.55, 'rgba(6, 26, 30, 0.26)');
+  shR.addColorStop(1, 'rgba(6, 26, 30, 0)');
+  ctx.fillStyle = shR;
+  ctx.fillRect(700, 460, 430, 270);
 
-  // Warm sunlit caustic pools landing along the center of the sunken sand trail
+  // Warm sunlit light pools dappling down the winding sand path
   const pools = [
-    { x: 642, y: 500, rx: 95, ry: 22, a: 0.28 },
-    { x: 655, y: 555, rx: 145, ry: 34, a: 0.26 },
-    { x: 612, y: 625, rx: 190, ry: 44, a: 0.22 },
-    { x: 585, y: 688, rx: 220, ry: 48, a: 0.14 },
+    { x: 668, y: 506, rx: 72, ry: 18, a: 0.28 },
+    { x: 668, y: 554, rx: 128, ry: 30, a: 0.29 },
+    { x: 626, y: 616, rx: 175, ry: 40, a: 0.24 },
+    { x: 586, y: 678, rx: 210, ry: 44, a: 0.14 },
   ];
   for (const p of pools) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(1, p.ry / p.rx);
     const pg = ctx.createRadialGradient(0, 0, 4, 0, 0, p.rx);
-    pg.addColorStop(0, `rgba(224, 232, 162, ${p.a.toFixed(3)})`);
-    pg.addColorStop(0.55, `rgba(164, 198, 134, ${(p.a * 0.45).toFixed(3)})`);
+    pg.addColorStop(0, `rgba(232, 236, 166, ${p.a.toFixed(3)})`);
+    pg.addColorStop(0.52, `rgba(170, 202, 136, ${(p.a * 0.44).toFixed(3)})`);
     pg.addColorStop(1, 'rgba(84, 140, 114, 0)');
     ctx.fillStyle = pg;
     ctx.beginPath();
@@ -631,105 +743,117 @@ function paintSunkenSandFloor(ctx: CanvasRenderingContext2D, rng: Rng): void {
     ctx.restore();
   }
 
-  // Perspective-foreshortened current sand ripples across the sunken path
+  // Organic dappled caustic light patches (soft blurry light-mottles, not geometric outlines)
+  for (let c = 0; c < 26; c++) {
+    const t = 0.14 + Math.pow(rng(), 0.9) * 0.68;
+    const cx = sandPathCenterX(t) + (rng() - 0.5) * sandPathHalfWidth(t) * 1.05;
+    const cy = sandPathY(t);
+    const rx = (10 + t * 34) * (0.65 + rng() * 0.8);
+    const ry = rx * (0.16 + rng() * 0.12);
+    const alpha = (0.06 + (1 - Math.abs(t - 0.42)) * 0.11) * (0.7 + rng() * 0.5);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((rng() - 0.5) * 0.24);
+    ctx.scale(1, ry / rx);
+    const cg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    cg.addColorStop(0, `rgba(238, 244, 182, ${alpha.toFixed(3)})`);
+    cg.addColorStop(0.55, `rgba(196, 224, 152, ${(alpha * 0.45).toFixed(3)})`);
+    cg.addColorStop(1, 'rgba(140, 190, 134, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Natural perspective-foreshortened current sand ripples
   ctx.lineCap = 'round';
-  const rippleCount = 24;
-  for (let i = 0; i < rippleCount; i++) {
-    const t = Math.pow((i + 0.6) / rippleCount, 1.35);
+  const rippleCount = 26;
+  for (let i = 2; i < rippleCount; i++) {
+    const t = Math.pow(i / rippleCount, 1.38);
     const y = sandPathY(t);
     const cx = sandPathCenterX(t);
-    const hw = sandPathHalfWidth(t) * 0.92;
-    const x1 = cx - hw + (rng() - 0.5) * hw * 0.18;
-    const x2 = cx + hw + (rng() - 0.5) * hw * 0.18;
-    const midX = cx + (rng() - 0.5) * hw * 0.35;
-    const waveSag = (4 + t * 14) * (rng() > 0.5 ? 1 : -0.65);
-    const strength = (0.12 + t * 0.22) * (1 - t * 0.22);
+    const hw = sandPathHalfWidth(t) * 0.94;
+    const x1 = cx - hw + (rng() - 0.5) * hw * 0.22;
+    const x2 = cx + hw + (rng() - 0.5) * hw * 0.22;
+    const mid1X = lerp(x1, x2, 0.34) + (rng() - 0.5) * hw * 0.14;
+    const mid2X = lerp(x1, x2, 0.68) + (rng() - 0.5) * hw * 0.14;
+    const s1 = (3 + t * 12) * (rng() > 0.45 ? 1 : -0.6);
+    const s2 = (3 + t * 11) * (rng() > 0.55 ? -0.8 : 0.7);
+    const fadeIn = smoothstep(0.06, 0.22, t);
+    const strength = fadeIn * (0.09 + t * 0.18) * (1 - t * 0.22);
 
-    // Sunlit ripple crest
-    ctx.strokeStyle = `rgba(218, 226, 164, ${strength.toFixed(3)})`;
-    ctx.lineWidth = 0.8 + t * 2.1;
+    // Sunlit sand-wave crest
+    ctx.strokeStyle = `rgba(222, 230, 168, ${strength.toFixed(3)})`;
+    ctx.lineWidth = 0.7 + t * 1.9;
     ctx.beginPath();
     ctx.moveTo(x1, y);
-    ctx.quadraticCurveTo(midX, y + waveSag, x2, y - waveSag * 0.25);
+    ctx.bezierCurveTo(mid1X, y + s1, mid2X, y + s2, x2, y + (rng() - 0.5) * 4);
     ctx.stroke();
 
-    // Shadowed ripple trough directly beneath crest
+    // Soft shadowed ripple trough
     ctx.strokeStyle = `rgba(4, 20, 24, ${(strength * 1.15).toFixed(3)})`;
-    ctx.lineWidth = 1.0 + t * 2.6;
+    ctx.lineWidth = 0.9 + t * 2.4;
     ctx.beginPath();
-    ctx.moveTo(x1 + 2, y + 1.5 + t * 2.5);
-    ctx.quadraticCurveTo(midX + 2, y + waveSag + 1.8 + t * 2.6, x2, y - waveSag * 0.25 + 1.5 + t * 2.5);
+    ctx.moveTo(x1 + 2, y + 1.5 + t * 2.4);
+    ctx.bezierCurveTo(
+      mid1X + 2,
+      y + s1 + 1.8 + t * 2.4,
+      mid2X + 2,
+      y + s2 + 1.8 + t * 2.4,
+      x2,
+      y + 1.5 + t * 2.4,
+    );
     ctx.stroke();
   }
 
-  // Subtle caustic light-web ribbons shimmering softly on the mid-sand
-  ctx.strokeStyle = 'rgba(232, 240, 178, 0.13)';
-  ctx.lineWidth = 1.4;
-  for (let c = 0; c < 14; c++) {
-    const t = 0.14 + rng() * 0.62;
-    const cx = sandPathCenterX(t) + (rng() - 0.5) * sandPathHalfWidth(t) * 1.1;
-    const cy = sandPathY(t);
-    const rx = (12 + t * 34) * (0.7 + rng() * 0.7);
-    const ry = rx * (0.2 + rng() * 0.12);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, (rng() - 0.5) * 0.35, 0, TAU);
-    ctx.stroke();
-  }
-
-  // Fine mineral sand grains & tiny shell flecks scaled by depth
-  for (let i = 0; i < 240; i++) {
-    const t = Math.pow(rng(), 0.75);
+  // Seeded mineral sand grain & shell speckles
+  for (let i = 0; i < 260; i++) {
+    const t = 0.08 + Math.pow(rng(), 0.72) * 0.92;
     const y = sandPathY(t);
     const cx = sandPathCenterX(t);
     const hw = sandPathHalfWidth(t);
     const x = cx + (rng() - 0.5) * hw * 2.05;
-    const r = (0.6 + t * 2.2) * (0.5 + rng() * 0.9);
-    const light = rng() > 0.42;
-    ctx.fillStyle = light
-      ? `rgba(214, 224, 166, ${(0.08 + t * 0.16).toFixed(3)})`
-      : `rgba(5, 22, 26, ${(0.14 + t * 0.22).toFixed(3)})`;
+    const r = (0.55 + t * 2.1) * (0.5 + rng() * 0.85);
+    const fade = smoothstep(0.08, 0.24, t);
+    ctx.fillStyle =
+      rng() > 0.44
+        ? `rgba(220, 228, 170, ${(fade * (0.07 + t * 0.15)).toFixed(3)})`
+        : `rgba(5, 22, 26, ${(fade * (0.12 + t * 0.20)).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * 0.48, (rng() - 0.5) * 0.4, 0, TAU);
+    ctx.ellipse(x, y, r, r * 0.46, (rng() - 0.5) * 0.4, 0, TAU);
     ctx.fill();
   }
 
   ctx.restore();
-
-  // Soft luminous shoulder edges blending the sunken path banks into the talus
-  ctx.strokeStyle = 'rgba(182, 206, 146, 0.14)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let i = 2; i < leftEdge.length; i++) {
-    const pt = leftEdge[i];
-    if (!pt) continue;
-    if (i === 2) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  }
-  ctx.stroke();
-
-  ctx.beginPath();
-  for (let i = 2; i < rightEdge.length; i++) {
-    const pt = rightEdge[i];
-    if (!pt) continue;
-    if (i === 2) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  }
-  ctx.stroke();
   ctx.restore();
 
-  // Scattered smooth weathered pebbles & stepping cobbles flanking the sunken sand trail
-  for (let i = 0; i < 44; i++) {
-    const t = 0.16 + Math.pow(rng(), 0.85) * 0.82;
+  // Warm mist pool softly concealing the vanishing bend of the sunken sand path
+  ctx.save();
+  ctx.translate(674, 474);
+  ctx.scale(1, 0.34);
+  const bendMist = ctx.createRadialGradient(0, 0, 8, 0, 0, 175);
+  bendMist.addColorStop(0, 'rgba(174, 208, 146, 0.46)');
+  bendMist.addColorStop(0.45, 'rgba(92, 152, 122, 0.24)');
+  bendMist.addColorStop(1, 'rgba(22, 72, 68, 0)');
+  ctx.fillStyle = bendMist;
+  ctx.beginPath();
+  ctx.arc(0, 0, 175, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // Smooth water-worn cobbles & pebbles naturally clustered along the sunken sand margins
+  for (let i = 0; i < 42; i++) {
+    const t = 0.18 + Math.pow(rng(), 0.84) * 0.80;
     const y = sandPathY(t);
     const cx = sandPathCenterX(t);
     const hw = sandPathHalfWidth(t);
-    const side = rng() > 0.5 ? 1 : -1;
-    // Concentrate pebbles along the sandy banks and edges, leaving path center open
-    const edgeBias = 0.48 + rng() * 0.68;
+    const side = rng() > 0.48 ? 1 : -1;
+    const edgeBias = 0.56 + rng() * 0.58;
     const x = cx + side * hw * edgeBias;
-    const rx = (3.5 + t * 14) * (0.7 + rng() * 0.75);
-    const ry = rx * (0.38 + rng() * 0.24);
-    const rot = (rng() - 0.5) * 0.32;
+    const rx = (3.2 + t * 13.5) * (0.68 + rng() * 0.72);
+    const ry = rx * (0.36 + rng() * 0.24);
+    const rot = (rng() - 0.5) * 0.3;
     drawPebble(ctx, x, y, rx, ry, rot, t);
   }
 }
@@ -744,25 +868,22 @@ function drawPebble(
   depth: number,
 ): void {
   ctx.save();
-  // Ambient occlusion shadow
-  ctx.fillStyle = `rgba(2, 13, 17, ${(0.35 + depth * 0.34).toFixed(3)})`;
+  ctx.fillStyle = `rgba(2, 12, 16, ${(0.32 + depth * 0.34).toFixed(3)})`;
   ctx.beginPath();
-  ctx.ellipse(x + rx * 0.1, y + ry * 0.4, rx * 1.08, ry * 0.72, rot, 0, TAU);
+  ctx.ellipse(x + rx * 0.08, y + ry * 0.4, rx * 1.08, ry * 0.7, rot, 0, TAU);
   ctx.fill();
 
-  // Pebble mineral fill
   const g = ctx.createLinearGradient(x - rx * 0.7, y - ry, x + rx * 0.7, y + ry);
   g.addColorStop(0, depth > 0.5 ? '#486858' : '#355c52');
-  g.addColorStop(0.55, depth > 0.5 ? '#20403f' : '#1b3e3d');
-  g.addColorStop(1, '#081b20');
+  g.addColorStop(0.55, depth > 0.5 ? '#1f3e3d' : '#1a3b3b');
+  g.addColorStop(1, '#071a1f');
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, rot, 0, TAU);
   ctx.fill();
 
-  // Sunlit rim glint
-  ctx.strokeStyle = `rgba(186, 212, 152, ${(0.18 + depth * 0.18).toFixed(3)})`;
-  ctx.lineWidth = Math.max(0.7, rx * 0.09);
+  ctx.strokeStyle = `rgba(186, 212, 150, ${(0.16 + depth * 0.18).toFixed(3)})`;
+  ctx.lineWidth = Math.max(0.7, rx * 0.085);
   ctx.beginPath();
   ctx.ellipse(x, y, rx * 0.84, ry * 0.72, rot, Math.PI * 1.12, Math.PI * 1.85);
   ctx.stroke();
@@ -770,27 +891,31 @@ function drawPebble(
 }
 
 function paintMidgroundCliffsAndBoulders(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Towering sculpted midground canyon walls with clear geological strata, ridges & ledges
+  // Dramatic asymmetric midground stratified canyon walls with visible geology, overhangs & ridges
   drawStratifiedCliff(
     ctx,
     {
       side: -1,
-      topInset: 185,
-      midInset: 272,
-      baseInset: 395,
-      topY: -10,
-      floorY: 668,
-      ridgeAmp: 34,
-      strataTilt: 0.17,
-      depth: 0.72,
-      bodyStops: ['#204c44', '#102f32', '#06191e'],
-      litFacet: 'rgba(136, 178, 122, 0.24)',
-      shadowFacet: 'rgba(2, 13, 18, 0.48)',
-      strataLight: 'rgba(132, 174, 124, 0.16)',
-      strataDark: 'rgba(2, 14, 18, 0.44)',
-      rimColor: 'rgba(186, 216, 144, 0.36)',
-      mossColor: 'rgba(92, 146, 84, 0.32)',
-      creviceColor: 'rgba(2, 11, 16, 0.62)',
+      profile: [
+        [-12, 170],
+        [75, 224],
+        [155, 196],
+        [248, 286],
+        [338, 256],
+        [435, 338],
+        [525, 368],
+        [670, 418],
+      ],
+      strataTilt: 0.18,
+      depth: 0.74,
+      bodyStops: ['#214f45', '#102f32', '#05181e'],
+      litFacet: 'rgba(146, 188, 126, 0.25)',
+      shadowFacet: 'rgba(2, 12, 17, 0.52)',
+      strataLight: 'rgba(136, 180, 126, 0.18)',
+      strataDark: 'rgba(2, 14, 18, 0.46)',
+      ledgeHighlight: 'rgba(196, 222, 148, 0.38)',
+      mossColor: 'rgba(94, 150, 84, 0.32)',
+      creviceColor: 'rgba(2, 11, 16, 0.64)',
       detail: 1.0,
     },
     rng,
@@ -800,42 +925,45 @@ function paintMidgroundCliffsAndBoulders(ctx: CanvasRenderingContext2D, rng: Rng
     ctx,
     {
       side: 1,
-      topInset: 192,
-      midInset: 278,
-      baseInset: 388,
-      topY: -10,
-      floorY: 672,
-      ridgeAmp: 36,
-      strataTilt: -0.16,
-      depth: 0.72,
-      bodyStops: ['#1e4842', '#0f2c30', '#05171d'],
-      litFacet: 'rgba(130, 174, 120, 0.22)',
-      shadowFacet: 'rgba(2, 12, 17, 0.50)',
-      strataLight: 'rgba(124, 168, 120, 0.15)',
-      strataDark: 'rgba(2, 13, 18, 0.46)',
-      rimColor: 'rgba(178, 210, 140, 0.34)',
-      mossColor: 'rgba(86, 140, 82, 0.30)',
-      creviceColor: 'rgba(2, 11, 16, 0.62)',
+      profile: [
+        [-12, 152],
+        [98, 198],
+        [192, 266],
+        [286, 232],
+        [388, 316],
+        [498, 344],
+        [675, 405],
+      ],
+      strataTilt: -0.15,
+      depth: 0.74,
+      bodyStops: ['#1e4b43', '#0e2c30', '#05161c'],
+      litFacet: 'rgba(138, 182, 124, 0.23)',
+      shadowFacet: 'rgba(2, 11, 16, 0.54)',
+      strataLight: 'rgba(128, 174, 122, 0.17)',
+      strataDark: 'rgba(2, 13, 18, 0.48)',
+      ledgeHighlight: 'rgba(186, 216, 144, 0.36)',
+      mossColor: 'rgba(86, 142, 82, 0.30)',
+      creviceColor: 'rgba(2, 10, 15, 0.64)',
       detail: 1.0,
     },
     rng,
   );
 
-  // Midground terraced talus boulders anchoring the canyon walls to the sunken sand path
+  // Asymmetric weathered talus boulders anchoring cliff toes into the sunken sand path
   const boulders = [
-    { cx: 345, cy: 598, rx: 108, ry: 58, tilt: 0.14, d: 0.65 },
-    { cx: 248, cy: 642, rx: 132, ry: 74, tilt: 0.08, d: 0.78 },
-    { cx: 432, cy: 615, rx: 56, ry: 28, tilt: 0.09, d: 0.58 },
-    { cx: 938, cy: 600, rx: 112, ry: 60, tilt: -0.13, d: 0.65 },
-    { cx: 1036, cy: 646, rx: 136, ry: 76, tilt: -0.09, d: 0.78 },
-    { cx: 852, cy: 618, rx: 58, ry: 29, tilt: -0.08, d: 0.58 },
+    { cx: 368, cy: 592, rx: 104, ry: 52, tilt: 0.14, d: 0.64 },
+    { cx: 256, cy: 642, rx: 138, ry: 74, tilt: 0.08, d: 0.78 },
+    { cx: 452, cy: 616, rx: 52, ry: 24, tilt: 0.09, d: 0.56 },
+    { cx: 948, cy: 584, rx: 118, ry: 58, tilt: -0.15, d: 0.66 },
+    { cx: 1052, cy: 638, rx: 142, ry: 76, tilt: -0.08, d: 0.80 },
+    { cx: 862, cy: 626, rx: 62, ry: 28, tilt: -0.09, d: 0.58 },
+    { cx: 816, cy: 562, rx: 44, ry: 20, tilt: -0.11, d: 0.45 },
   ];
 
   for (const b of boulders) {
     drawSculptedBoulder(ctx, b.cx, b.cy, b.rx, b.ry, b.tilt, b.d, rng);
   }
 
-  // Micro reef/kelp-forest details tucked along the sunlit boulder ledges & sand banks
   paintFloorMicroDetails(ctx, rng);
 }
 
@@ -844,46 +972,45 @@ function drawStratifiedCliff(
   cfg: CliffConfig,
   rng: Rng,
 ): void {
-  const { side, topInset, midInset, baseInset, topY, floorY, ridgeAmp, strataTilt } = cfg;
+  const { side, profile, strataTilt } = cfg;
   const edgeX = side === -1 ? -24 : W + 24;
-  const steps = 34;
-  const pts: Pt[] = [];
+  const topY = profile[0]?.[0] ?? -12;
+  const floorY = profile[profile.length - 1]?.[0] ?? H;
+  const maxInset = profile.reduce((m, p) => Math.max(m, p[1]), 0);
 
+  const steps = 42;
+  const pts: Pt[] = [];
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const y = lerp(topY, floorY, f);
-    // Stepped canyon profile: overhanging upper cornice, dramatic vertical ribs, flaring talus base
-    let inset: number;
-    if (f < 0.45) {
-      inset = lerp(topInset, midInset, smoothstep(0, 0.45, f));
-    } else {
-      inset = lerp(midInset, baseInset, smoothstep(0.45, 1, f));
-    }
-    // Geological terraced steps & jagged ridge ledges
-    const terrace = Math.sin(f * 11.5 + side * 1.2) * ridgeAmp * 0.72;
-    const notch = Math.cos(f * 26.0 - side * 2.1) * ridgeAmp * 0.34;
-    const jitter = (rng() - 0.5) * ridgeAmp * 0.38;
-    const x = side === -1 ? inset + terrace + notch + jitter : W - (inset + terrace + notch + jitter);
-    pts.push({ x, y });
+    const base = sampleProfile(profile, y);
+    const crag =
+      Math.sin(f * 18 + side * 1.4) * 14 * (0.6 + cfg.detail * 0.4) +
+      Math.cos(f * 37 - side * 2.3) * 6.5 +
+      (rng() - 0.5) * 9;
+    pts.push({
+      x: side === -1 ? base + crag : W - (base + crag),
+      y,
+    });
   }
 
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(edgeX, topY);
-  for (const pt of pts) ctx.lineTo(pt.x, pt.y);
-  ctx.lineTo(side === -1 ? baseInset + 48 : W - (baseInset + 48), floorY + 62);
-  ctx.lineTo(edgeX, floorY + 72);
+  for (const p of pts) ctx.lineTo(p.x, p.y);
+  ctx.lineTo(side === -1 ? maxInset + 55 : W - (maxInset + 55), floorY + 70);
+  ctx.lineTo(edgeX, floorY + 80);
   ctx.closePath();
 
-  // Main cliff rock gradient lit toward the sunlit canyon throat
+  // Primary rock body gradient lit from the sunlit canyon corridor
   const grad = ctx.createLinearGradient(
-    side === -1 ? baseInset : W - baseInset,
-    topY + 40,
+    side === -1 ? maxInset : W - maxInset,
+    topY + 25,
     side === -1 ? -10 : W + 10,
     floorY,
   );
   grad.addColorStop(0, cfg.bodyStops[0]);
-  grad.addColorStop(0.42, cfg.bodyStops[1]);
+  grad.addColorStop(0.45, cfg.bodyStops[1]);
   grad.addColorStop(1, cfg.bodyStops[2]);
   ctx.fillStyle = grad;
   ctx.fill();
@@ -891,136 +1018,166 @@ function drawStratifiedCliff(
   ctx.save();
   ctx.clip();
 
-  // 1. Sculpted vertical ridge buttresses (3D faceted rock planes catching canyon light)
-  const buttresses = Math.round(4 + cfg.detail * 3);
-  for (let b = 0; b < buttresses; b++) {
-    const bf = (b + 0.3) / buttresses;
-    const bx = side === -1 ? lerp(20, midInset * 0.92, bf) : W - lerp(20, midInset * 0.92, bf);
-    const byTop = topY + rng() * 140;
-    const byBot = floorY + 40;
-    const rw = 36 + rng() * 58;
+  // 1. Diagonal sculpted rock facets & ridge planes (geological mass, not vertical stripes)
+  const facetCount = Math.round(7 + cfg.detail * 5);
+  for (let f = 0; f < facetCount; f++) {
+    const fy = lerp(topY + 25, floorY - 30, f / facetCount) + (rng() - 0.5) * 35;
+    const inset = sampleProfile(profile, fy);
+    const ridgeX = side === -1 ? inset * (0.32 + rng() * 0.58) : W - inset * (0.32 + rng() * 0.58);
+    const fw = 55 + rng() * 95;
+    const fh = 65 + rng() * 115;
 
-    // Sunlit inner face of vertical ridge
+    // Sunlit upper-inner facet plane
     ctx.fillStyle = cfg.litFacet;
     ctx.beginPath();
-    ctx.moveTo(bx, byTop);
-    ctx.lineTo(bx + side * rw * 0.65, byTop + 50);
-    ctx.lineTo(bx + side * rw * 0.95, byBot);
-    ctx.lineTo(bx - side * rw * 0.12, byBot);
+    ctx.moveTo(ridgeX, fy);
+    ctx.lineTo(ridgeX + side * fw, fy + fh * 0.28);
+    ctx.lineTo(ridgeX + side * fw * 0.72, fy + fh * 0.78);
+    ctx.lineTo(ridgeX - side * fw * 0.14, fy + fh * 0.52);
     ctx.closePath();
     ctx.fill();
 
-    // Shadowed outer cleavage face
+    // Shadowed undercut facet directly below the ridge ledge
     ctx.fillStyle = cfg.shadowFacet;
     ctx.beginPath();
-    ctx.moveTo(bx, byTop);
-    ctx.lineTo(bx - side * rw * 0.85, byTop + 65);
-    ctx.lineTo(bx - side * rw * 1.05, byBot);
-    ctx.lineTo(bx - side * rw * 0.08, byBot);
+    ctx.moveTo(ridgeX - side * fw * 0.14, fy + fh * 0.52);
+    ctx.lineTo(ridgeX + side * fw * 0.72, fy + fh * 0.78);
+    ctx.lineTo(ridgeX + side * fw * 0.45, fy + fh * 1.24);
+    ctx.lineTo(ridgeX - side * fw * 0.75, fy + fh * 1.05);
     ctx.closePath();
     ctx.fill();
   }
 
-  // 2. Tilted sedimentary strata bands across the cliff face
-  const bandCount = Math.round(11 + cfg.detail * 7);
+  // 2. Tilted sedimentary strata beds running coherently across the cliff face
+  const bandCount = Math.round(13 + cfg.detail * 7);
   for (let s = 0; s < bandCount; s++) {
-    const sy = lerp(topY + 18, floorY + 10, s / bandCount) + (rng() - 0.5) * 14;
-    const bandH = 8 + rng() * 18;
-    const span = baseInset + 90;
+    const sy = lerp(topY + 12, floorY + 18, s / bandCount) + (rng() - 0.5) * 14;
+    const bandH = 7 + rng() * 17;
+    const span = maxInset + 95;
     const dx = side * span;
     const dy = span * strataTilt;
-    const sx = edgeX;
+    const midBend = (rng() - 0.5) * 18;
 
     ctx.fillStyle = s % 2 === 0 ? cfg.strataLight : cfg.strataDark;
     ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(sx + dx * 0.5, sy + dy * 0.45 + (rng() - 0.5) * 16, sx + dx, sy + dy);
-    ctx.lineTo(sx + dx, sy + dy + bandH);
-    ctx.quadraticCurveTo(sx + dx * 0.5, sy + dy * 0.45 + bandH, sx, sy + bandH);
+    ctx.moveTo(edgeX, sy);
+    ctx.quadraticCurveTo(edgeX + dx * 0.5, sy + dy * 0.48 + midBend, edgeX + dx, sy + dy);
+    ctx.lineTo(edgeX + dx, sy + dy + bandH);
+    ctx.quadraticCurveTo(edgeX + dx * 0.5, sy + dy * 0.48 + midBend + bandH, edgeX, sy + bandH);
     ctx.closePath();
     ctx.fill();
 
-    // Crisp fissure line along strata bedding plane
+    // Shadowed bedding-plane fissure
     ctx.strokeStyle = cfg.creviceColor;
-    ctx.lineWidth = 1.0 + cfg.detail * 0.9;
+    ctx.lineWidth = 0.9 + cfg.detail * 0.9;
     ctx.beginPath();
-    ctx.moveTo(sx, sy + bandH * 0.92);
-    ctx.quadraticCurveTo(sx + dx * 0.5, sy + dy * 0.45 + bandH * 0.92, sx + dx, sy + dy + bandH * 0.92);
+    ctx.moveTo(edgeX, sy + bandH * 0.94);
+    ctx.quadraticCurveTo(
+      edgeX + dx * 0.5,
+      sy + dy * 0.48 + midBend + bandH * 0.94,
+      edgeX + dx,
+      sy + dy + bandH * 0.94,
+    );
     ctx.stroke();
 
-    // Subtle sunlit upper ledge catchlight above selected shelves
+    // Sunlit upper lip catch-light on prominent rock shelves
     if (s % 2 === 0) {
-      ctx.strokeStyle = cfg.rimColor;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = cfg.ledgeHighlight;
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(sx + dx * 0.25, sy + dy * 0.25);
-      ctx.quadraticCurveTo(sx + dx * 0.62, sy + dy * 0.56, sx + dx * 0.95, sy + dy * 0.94);
+      ctx.moveTo(edgeX + dx * 0.35, sy + dy * 0.35 + midBend * 0.4);
+      ctx.quadraticCurveTo(edgeX + dx * 0.68, sy + dy * 0.66 + midBend * 0.3, edgeX + dx * 0.98, sy + dy * 0.96);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
   }
 
-  // 3. Vertical tectonic fracture crevices
+  // 3. Soft sunlit inner-edge bevel along the canyon profile
+  ctx.fillStyle = cfg.litFacet;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!p) continue;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    if (!p) continue;
+    const bevelW = 18 + Math.sin(i * 0.55) * 10 + cfg.detail * 10;
+    ctx.lineTo(p.x - side * bevelW, p.y + 4);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Jagged tectonic fracture fissures
   ctx.lineCap = 'round';
   const cracks = Math.round(5 + cfg.detail * 5);
   for (let c = 0; c < cracks; c++) {
-    const cx = side === -1 ? 25 + rng() * (midInset * 0.95) : W - (25 + rng() * (midInset * 0.95));
-    const cy1 = 40 + rng() * (floorY * 0.65);
-    const len = 70 + rng() * 145;
-    const midX = cx + (rng() - 0.5) * 26;
+    const cy1 = topY + 45 + rng() * (floorY * 0.62);
+    const maxW = sampleProfile(profile, cy1);
+    const cx = side === -1 ? 24 + rng() * (maxW * 0.82) : W - (24 + rng() * (maxW * 0.82));
+    const len = 55 + rng() * 120;
     ctx.strokeStyle = cfg.creviceColor;
-    ctx.lineWidth = 1.2 + rng() * 1.8 * cfg.detail;
+    ctx.lineWidth = 1.1 + rng() * 1.5 * cfg.detail;
     ctx.beginPath();
     ctx.moveTo(cx, cy1);
-    ctx.quadraticCurveTo(midX, cy1 + len * 0.5, cx + (rng() - 0.5) * 22, cy1 + len);
+    ctx.quadraticCurveTo(cx + (rng() - 0.5) * 24, cy1 + len * 0.48, cx + (rng() - 0.5) * 28, cy1 + len);
     ctx.stroke();
   }
 
-  // 4. Emerald-olive moss & coralline turf cushions perched on cliff ledges
-  const mossCount = Math.round(7 + cfg.detail * 7);
+  // 5. Emerald-olive moss & turf patches resting on sunlit ledges
+  const mossCount = Math.round(8 + cfg.detail * 7);
   for (let m = 0; m < mossCount; m++) {
-    const idx = Math.floor(lerp(3, pts.length - 4, rng()));
+    const idx = Math.floor(lerp(4, pts.length - 5, rng()));
     const pt = pts[idx];
     if (!pt) continue;
-    const mx = pt.x - side * (12 + rng() * 68);
-    const my = pt.y + (rng() - 0.5) * 22;
-    const rx = 18 + rng() * 44;
+    const mx = pt.x - side * (14 + rng() * 72);
+    const my = pt.y + (rng() - 0.5) * 20;
+    const rx = 20 + rng() * 44;
     const ry = 5 + rng() * 11;
     ctx.fillStyle = cfg.mossColor;
     ctx.beginPath();
-    ctx.ellipse(mx, my, rx, ry, strataTilt * 0.8 + (rng() - 0.5) * 0.2, 0, TAU);
+    ctx.ellipse(mx, my, rx, ry, strataTilt * 0.7 + (rng() - 0.5) * 0.2, 0, TAU);
     ctx.fill();
   }
 
-  // 5. Seeded pitted mineral grain speckles
-  const grains = Math.round(70 * cfg.detail);
+  // 6. Pitted rock mineral grain speckles
+  const grains = Math.round(85 * cfg.detail);
   for (let g = 0; g < grains; g++) {
-    const gx = side === -1 ? rng() * baseInset : W - rng() * baseInset;
     const gy = topY + rng() * (floorY - topY);
-    const gr = 1.0 + rng() * 2.4;
-    ctx.fillStyle = rng() > 0.52 ? cfg.rimColor : cfg.creviceColor;
-    ctx.globalAlpha = 0.16 + rng() * 0.24;
+    const maxW = sampleProfile(profile, gy);
+    const gx = side === -1 ? rng() * maxW : W - rng() * maxW;
+    const gr = 0.9 + rng() * 2.3;
+    ctx.fillStyle = rng() > 0.52 ? cfg.ledgeHighlight : cfg.creviceColor;
+    ctx.globalAlpha = 0.14 + rng() * 0.22;
     ctx.beginPath();
-    ctx.ellipse(gx, gy, gr, gr * 0.62, rng() * Math.PI, 0, TAU);
+    ctx.ellipse(gx, gy, gr, gr * 0.6, rng() * Math.PI, 0, TAU);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // Crisp sunlit rim highlight tracing the inner canyon ridge edge
-  ctx.strokeStyle = cfg.rimColor;
-  ctx.lineWidth = 1.6 + cfg.depth * 1.4;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let i = 1; i < pts.length - 1; i++) {
-    const pt = pts[i];
-    if (!pt) continue;
-    if (i === 1) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
+  // Subtle sunlit canyon-rim catch-light only on upward-facing / sun-facing segments
+  ctx.strokeStyle = cfg.ledgeHighlight;
+  ctx.lineWidth = 1.2 + cfg.depth * 1.1;
+  ctx.lineCap = 'round';
+  for (let i = 2; i < pts.length - 3; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (!a || !b) continue;
+    // Highlight sunlit jutting shelves where contour steps inward toward the canyon light
+    const jut = (b.x - a.x) * side;
+    if (jut > -2) {
+      ctx.globalAlpha = clamp(0.18 + jut * 0.03, 0.15, 0.65);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
   }
-  ctx.stroke();
-
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -1034,7 +1191,7 @@ function drawSculptedBoulder(
   depth: number,
   rng: Rng,
 ): void {
-  const verts = 22;
+  const verts = 24;
   const pts: Pt[] = [];
   const pA = rng() * TAU;
   const pB = rng() * TAU;
@@ -1045,8 +1202,8 @@ function drawSculptedBoulder(
     const a = (i / verts) * TAU;
     const cos = Math.cos(a);
     const sin = Math.sin(a);
-    const bottomFlat = sin > 0 ? 1 - sin * 0.3 : 1;
-    const rough = 1 + Math.sin(a * 3 + pA) * 0.11 + Math.cos(a * 5 + pB) * 0.065 + (rng() - 0.5) * 0.08;
+    const bottomFlat = sin > 0 ? 1 - sin * 0.32 : 1;
+    const rough = 1 + Math.sin(a * 3 + pA) * 0.11 + Math.cos(a * 5 + pB) * 0.065 + (rng() - 0.5) * 0.07;
     const lx = cos * rx * rough;
     const ly = sin * ry * rough * bottomFlat;
     pts.push({
@@ -1056,18 +1213,17 @@ function drawSculptedBoulder(
   }
 
   ctx.save();
-  // Grounding shadow
-  ctx.fillStyle = `rgba(2, 12, 16, ${(0.45 + depth * 0.25).toFixed(3)})`;
+  ctx.fillStyle = `rgba(2, 12, 16, ${(0.42 + depth * 0.28).toFixed(3)})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy + ry * 0.62, rx * 1.08, ry * 0.34, tilt * 0.5, 0, TAU);
   ctx.fill();
 
   ctx.beginPath();
   for (let i = 0; i < pts.length; i++) {
-    const pt = pts[i];
-    if (!pt) continue;
-    if (i === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
+    const p = pts[i];
+    if (!p) continue;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
   }
   ctx.closePath();
 
@@ -1078,70 +1234,70 @@ function drawSculptedBoulder(
     cx - lightSide * rx * 0.75,
     cy + ry * 0.9,
   );
-  g.addColorStop(0, depth > 0.7 ? '#2c5a4d' : '#2f6053');
-  g.addColorStop(0.44, '#153639');
-  g.addColorStop(1, '#05151a');
+  g.addColorStop(0, depth > 0.7 ? '#2c5b4d' : '#2e5f52');
+  g.addColorStop(0.45, '#143538');
+  g.addColorStop(1, '#051419');
   ctx.fillStyle = g;
   ctx.fill();
 
   ctx.save();
   ctx.clip();
 
-  // Sunlit bevel facet facing the canyon center
-  ctx.fillStyle = 'rgba(156, 194, 134, 0.22)';
+  // Sunlit upper plane
+  ctx.fillStyle = 'rgba(158, 196, 134, 0.22)';
   ctx.beginPath();
-  ctx.ellipse(cx + lightSide * rx * 0.16, cy - ry * 0.42, rx * 0.68, ry * 0.32, tilt - lightSide * 0.15, 0, TAU);
+  ctx.ellipse(cx + lightSide * rx * 0.14, cy - ry * 0.42, rx * 0.68, ry * 0.32, tilt - lightSide * 0.14, 0, TAU);
   ctx.fill();
 
-  // Mossy algae cap on top of boulder
-  ctx.fillStyle = 'rgba(92, 148, 82, 0.30)';
+  // Velvet emerald-olive algae cap
+  ctx.fillStyle = 'rgba(90, 146, 80, 0.32)';
   ctx.beginPath();
-  ctx.ellipse(cx + lightSide * rx * 0.08, cy - ry * 0.58, rx * 0.52, ry * 0.18, tilt, 0, TAU);
+  ctx.ellipse(cx + lightSide * rx * 0.06, cy - ry * 0.58, rx * 0.52, ry * 0.18, tilt, 0, TAU);
   ctx.fill();
 
-  // Strata fracture lines
-  ctx.strokeStyle = 'rgba(2, 12, 16, 0.58)';
+  // Natural strata fracture seams
+  ctx.strokeStyle = 'rgba(2, 11, 16, 0.56)';
   ctx.lineWidth = 1.4;
   for (let k = 0; k < 3; k++) {
     const x1 = cx - rx * 0.62 + k * rx * 0.14;
     const y1 = cy - ry * (0.28 - k * 0.24);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo(cx, y1 + ry * 0.12, x1 + rx * 0.78, y1 + ry * 0.24);
+    ctx.quadraticCurveTo(cx, y1 + ry * 0.12, x1 + rx * 0.78, y1 + ry * 0.22);
     ctx.stroke();
   }
 
-  // Caustic dapple across top face
-  ctx.fillStyle = 'rgba(218, 228, 158, 0.17)';
+  // Soft sunlit caustic dapple across top shoulder
+  ctx.fillStyle = 'rgba(222, 232, 162, 0.16)';
   ctx.beginPath();
   ctx.ellipse(cx + lightSide * rx * 0.1, cy - ry * 0.52, rx * 0.42, ry * 0.12, tilt, 0, TAU);
   ctx.fill();
 
   ctx.restore();
 
-  // Top edge rim highlight
-  ctx.strokeStyle = 'rgba(186, 214, 146, 0.32)';
-  ctx.lineWidth = 1.4;
+  // Soft top-edge sunlit rim
+  ctx.strokeStyle = 'rgba(186, 214, 146, 0.28)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  for (let i = 12; i <= 20; i++) {
-    const pt = pts[i % pts.length];
-    if (!pt) continue;
-    if (i === 12) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
+  for (let i = 13; i <= 20; i++) {
+    const p = pts[i % pts.length];
+    if (!p) continue;
+    if (i === 13) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
   }
   ctx.stroke();
   ctx.restore();
 }
 
 function paintFloorMicroDetails(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Fine ribbon seagrass tufts tucked along boulder edges & sand flanks
+  // Asymmetric ribbon seagrass tufts swaying gently with the canyon current
   const grassClusters = [
-    { x: 382, y: 584, count: 9, h: 42, d: 0.58 },
-    { x: 438, y: 616, count: 7, h: 34, d: 0.62 },
-    { x: 295, y: 632, count: 11, h: 52, d: 0.78 },
-    { x: 846, y: 618, count: 8, h: 36, d: 0.62 },
-    { x: 904, y: 586, count: 10, h: 46, d: 0.60 },
-    { x: 992, y: 636, count: 11, h: 54, d: 0.78 },
+    { x: 392, y: 582, count: 9, h: 42, d: 0.58 },
+    { x: 458, y: 618, count: 6, h: 30, d: 0.60 },
+    { x: 305, y: 636, count: 11, h: 52, d: 0.78 },
+    { x: 854, y: 626, count: 7, h: 34, d: 0.62 },
+    { x: 928, y: 576, count: 10, h: 46, d: 0.64 },
+    { x: 1006, y: 632, count: 11, h: 50, d: 0.78 },
   ];
 
   ctx.save();
@@ -1149,16 +1305,17 @@ function paintFloorMicroDetails(ctx: CanvasRenderingContext2D, rng: Rng): void {
   for (const cluster of grassClusters) {
     for (let i = 0; i < cluster.count; i++) {
       const f = i / Math.max(1, cluster.count - 1) - 0.5;
-      const bx = cluster.x + f * 32 + (rng() - 0.5) * 6;
-      const by = cluster.y + Math.abs(f) * 8;
+      const bx = cluster.x + f * 30 + (rng() - 0.5) * 6;
+      const by = cluster.y + Math.abs(f) * 7;
       const h = cluster.h * (0.68 + rng() * 0.52);
-      const lean = f * 24 + (cluster.x < W * 0.5 ? 10 : -10) + (rng() - 0.5) * 14;
+      // Slight rightward canyon current drift
+      const lean = f * 20 + 12 + (rng() - 0.5) * 12;
       const g = ctx.createLinearGradient(bx, by, bx + lean, by - h);
-      g.addColorStop(0, '#0f3632');
-      g.addColorStop(0.55, '#3b7a57');
-      g.addColorStop(1, '#98bd74');
+      g.addColorStop(0, '#0e3430');
+      g.addColorStop(0.55, '#377654');
+      g.addColorStop(1, '#8fb870');
       ctx.strokeStyle = g;
-      ctx.lineWidth = 1.3 + cluster.d * 1.4;
+      ctx.lineWidth = 1.2 + cluster.d * 1.3;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.quadraticCurveTo(bx + lean * 0.35, by - h * 0.58, bx + lean, by - h);
@@ -1166,39 +1323,63 @@ function paintFloorMicroDetails(ctx: CanvasRenderingContext2D, rng: Rng): void {
     }
   }
 
-  // Subtle warm ochre & amber cold-water kelp-forest anemones perched on midground rocks
+  // Subtle cold-water kelp-forest anemones tucked asymmetrically on sunlit rock shoulders
   const anemones = [
-    { x: 332, y: 572, r: 12, hue: 'gold' as const },
-    { x: 356, y: 579, r: 9, hue: 'coral' as const },
-    { x: 266, y: 604, r: 14, hue: 'gold' as const },
-    { x: 932, y: 575, r: 12, hue: 'coral' as const },
-    { x: 956, y: 584, r: 10, hue: 'gold' as const },
-    { x: 1018, y: 608, r: 14, hue: 'gold' as const },
+    { x: 348, y: 566, r: 10, hue: 'gold' as const },
+    { x: 368, y: 573, r: 7.5, hue: 'amber' as const },
+    { x: 274, y: 602, r: 12, hue: 'gold' as const },
+    { x: 954, y: 562, r: 10.5, hue: 'amber' as const },
+    { x: 974, y: 570, r: 8, hue: 'gold' as const },
+    { x: 874, y: 615, r: 7.5, hue: 'gold' as const },
   ];
 
   for (const a of anemones) {
     drawAnemone(ctx, a.x, a.y, a.r, a.hue, rng);
   }
 
-  // Subtle barnacle & coralline mineral flecks on midground boulders
+  // Subtle purple sea-urchin silhouettes & barnacle clusters on boulder faces
+  const urchins = [
+    { x: 318, y: 612, r: 7.5 },
+    { x: 912, y: 598, r: 7 },
+    { x: 1022, y: 618, r: 8.5 },
+  ];
+  for (const u of urchins) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(42, 32, 62, 0.72)';
+    ctx.lineWidth = 1.1;
+    for (let s = 0; s < 13; s++) {
+      const ang = -Math.PI + (s / 12) * Math.PI + (rng() - 0.5) * 0.08;
+      const len = u.r * (0.9 + rng() * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(u.x, u.y);
+      ctx.lineTo(u.x + Math.cos(ang) * len, u.y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(26, 20, 44, 0.85)';
+    ctx.beginPath();
+    ctx.arc(u.x, u.y, u.r * 0.45, Math.PI, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
   const rockSpots = [
-    { x: 318, y: 602 },
-    { x: 245, y: 626 },
-    { x: 955, y: 604 },
-    { x: 1035, y: 628 },
+    { x: 332, y: 596 },
+    { x: 242, y: 626 },
+    { x: 966, y: 594 },
+    { x: 1044, y: 626 },
   ];
   for (const spot of rockSpots) {
     for (let k = 0; k < 6; k++) {
-      const bx = spot.x + (rng() - 0.5) * 44;
+      const bx = spot.x + (rng() - 0.5) * 46;
       const by = spot.y + (rng() - 0.5) * 18;
-      const br = 1.6 + rng() * 2.2;
-      ctx.fillStyle = 'rgba(182, 198, 156, 0.28)';
+      const br = 1.5 + rng() * 2.1;
+      ctx.fillStyle = 'rgba(176, 194, 152, 0.24)';
       ctx.beginPath();
-      ctx.ellipse(bx, by, br, br * 0.62, 0, 0, TAU);
+      ctx.ellipse(bx, by, br, br * 0.6, 0, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = 'rgba(6, 22, 24, 0.55)';
+      ctx.fillStyle = 'rgba(5, 20, 23, 0.52)';
       ctx.beginPath();
-      ctx.ellipse(bx, by, br * 0.42, br * 0.26, 0, 0, TAU);
+      ctx.ellipse(bx, by, br * 0.42, br * 0.25, 0, 0, TAU);
       ctx.fill();
     }
   }
@@ -1210,188 +1391,159 @@ function drawAnemone(
   x: number,
   y: number,
   r: number,
-  hue: 'gold' | 'coral',
+  hue: 'gold' | 'amber',
   rng: Rng,
 ): void {
-  const base = hue === 'gold' ? '#6c4d1f' : '#6c2e28';
-  const mid = hue === 'gold' ? '#c89b48' : '#c96846';
-  const tip = hue === 'gold' ? '#f3dc98' : '#f4ba8e';
+  const base = hue === 'gold' ? '#58431b' : '#5c2c22';
+  const mid = hue === 'gold' ? '#b08c42' : '#b25e3c';
+  const tip = hue === 'gold' ? '#e6d394' : '#e4ab7e';
 
   ctx.save();
-  // Soft warm glow halo
-  const halo = ctx.createRadialGradient(x, y - r * 0.3, 1, x, y - r * 0.3, r * 1.9);
-  halo.addColorStop(0, hue === 'gold' ? 'rgba(235, 204, 118, 0.20)' : 'rgba(228, 132, 92, 0.18)');
+  const halo = ctx.createRadialGradient(x, y - r * 0.3, 1, x, y - r * 0.3, r * 1.8);
+  halo.addColorStop(0, hue === 'gold' ? 'rgba(220, 194, 114, 0.16)' : 'rgba(214, 126, 86, 0.15)');
   halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(x, y - r * 0.3, r * 1.9, 0, TAU);
+  ctx.arc(x, y - r * 0.3, r * 1.8, 0, TAU);
   ctx.fill();
 
-  // Cushion stalk
   ctx.fillStyle = base;
   ctx.beginPath();
   ctx.ellipse(x, y, r * 0.65, r * 0.32, 0, 0, TAU);
   ctx.fill();
 
-  // Radiating soft tentacles
-  const tentacles = 11;
+  const tentacles = 10;
   ctx.lineCap = 'round';
   for (let i = 0; i < tentacles; i++) {
     const f = i / (tentacles - 1) - 0.5;
-    const angle = -Math.PI / 2 + f * 1.65 + (rng() - 0.5) * 0.14;
-    const len = r * (0.85 + (1 - Math.abs(f)) * 0.45) * (0.85 + rng() * 0.25);
+    const angle = -Math.PI / 2 + f * 1.6 + (rng() - 0.5) * 0.14;
+    const len = r * (0.82 + (1 - Math.abs(f)) * 0.44) * (0.85 + rng() * 0.25);
     const tx = x + Math.cos(angle) * len;
     const ty = y + Math.sin(angle) * len;
     const cx = x + Math.cos(angle + f * 0.22) * len * 0.55;
     const cy = y + Math.sin(angle) * len * 0.55;
 
     ctx.strokeStyle = mid;
-    ctx.lineWidth = Math.max(1.1, r * 0.14);
+    ctx.lineWidth = Math.max(1.0, r * 0.14);
     ctx.beginPath();
-    ctx.moveTo(x + f * r * 0.5, y);
+    ctx.moveTo(x + f * r * 0.48, y);
     ctx.quadraticCurveTo(cx, cy, tx, ty);
     ctx.stroke();
 
     ctx.fillStyle = tip;
     ctx.beginPath();
-    ctx.arc(tx, ty, Math.max(0.9, r * 0.1), 0, TAU);
+    ctx.arc(tx, ty, Math.max(0.85, r * 0.095), 0, TAU);
     ctx.fill();
   }
   ctx.restore();
 }
 
 function paintMidgroundKelp(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Towering cathedral giant kelp fronds rising from left and right rock terraces.
-  // Deliberately positioned along the canyon flanks (x < 350 and x > 930) so the
-  // central swimming corridor stays spacious and readable.
-  const leftFronds: KelpFrondConfig[] = [
+  // Asymmetric, gracefully sweeping giant kelp cathedral columns anchored on rocky shelves.
+  // Spaced so textured geological canyon walls shine clearly behind & between the stalks,
+  // while leaving the central corridor (x ~ 360..920) open and crisp for animated swimmers.
+  const fronds: KelpFrondConfig[] = [
+    // Left canyon cluster (tall cathedral stand sweeping gently right with canyon current)
     {
-      baseX: 318,
-      baseY: 618,
-      height: 625,
-      lean: 46,
-      swayAmp: 20,
-      swayFreq: 1.85,
+      baseX: 306,
+      baseY: 616,
+      height: 615,
+      lean: 62,
+      swayAmp: 26,
+      swayFreq: 1.65,
       swayPhase: 0.4,
-      scale: 0.70,
+      scale: 0.68,
       depth: 0.66,
+      blades: 17,
+      sunDir: 1,
+      currentBias: 0.26,
+      hasHoldfast: true,
+    },
+    {
+      baseX: 196,
+      baseY: 668,
+      height: 730,
+      lean: 88,
+      swayAmp: 28,
+      swayFreq: 1.45,
+      swayPhase: 2.1,
+      scale: 0.84,
+      depth: 0.78,
       blades: 19,
       sunDir: 1,
+      currentBias: 0.28,
       hasHoldfast: true,
     },
     {
-      baseX: 242,
-      baseY: 652,
-      height: 690,
-      lean: 58,
+      baseX: 256,
+      baseY: 650,
+      height: 360,
+      lean: 74,
+      swayAmp: 18,
+      swayFreq: 1.95,
+      swayPhase: 1.1,
+      scale: 0.62,
+      depth: 0.72,
+      blades: 11,
+      sunDir: 1,
+      currentBias: 0.30,
+      hasHoldfast: false,
+    },
+    // Right canyon cluster (staggered slightly different heights & graceful inward arch)
+    {
+      baseX: 976,
+      baseY: 604,
+      height: 575,
+      lean: -36,
       swayAmp: 24,
-      swayFreq: 1.65,
-      swayPhase: 1.7,
-      scale: 0.82,
-      depth: 0.74,
-      blades: 21,
-      sunDir: 1,
+      swayFreq: 1.75,
+      swayPhase: 2.8,
+      scale: 0.65,
+      depth: 0.64,
+      blades: 16,
+      sunDir: -1,
+      currentBias: 0.14,
       hasHoldfast: true,
     },
     {
-      baseX: 168,
-      baseY: 678,
-      height: 735,
-      lean: 68,
-      swayAmp: 22,
+      baseX: 1066,
+      baseY: 654,
+      height: 720,
+      lean: -72,
+      swayAmp: 26,
       swayFreq: 1.5,
-      swayPhase: 3.1,
-      scale: 0.90,
-      depth: 0.80,
-      blades: 22,
-      sunDir: 1,
+      swayPhase: 0.9,
+      scale: 0.83,
+      depth: 0.77,
+      blades: 19,
+      sunDir: -1,
+      currentBias: 0.10,
       hasHoldfast: true,
     },
-    // Shorter companion juvenile kelp frond nestled beside holdfast
     {
-      baseX: 282,
+      baseX: 1018,
       baseY: 642,
-      height: 330,
-      lean: 52,
+      height: 310,
+      lean: -52,
       swayAmp: 15,
       swayFreq: 2.1,
-      swayPhase: 0.9,
-      scale: 0.60,
-      depth: 0.68,
-      blades: 12,
-      sunDir: 1,
+      swayPhase: 3.5,
+      scale: 0.56,
+      depth: 0.70,
+      blades: 10,
+      sunDir: -1,
+      currentBias: 0.12,
       hasHoldfast: false,
     },
   ];
 
-  const rightFronds: KelpFrondConfig[] = [
-    {
-      baseX: 964,
-      baseY: 620,
-      height: 630,
-      lean: -48,
-      swayAmp: 21,
-      swayFreq: 1.8,
-      swayPhase: 2.3,
-      scale: 0.70,
-      depth: 0.66,
-      blades: 19,
-      sunDir: -1,
-      hasHoldfast: true,
-    },
-    {
-      baseX: 1038,
-      baseY: 654,
-      height: 695,
-      lean: -62,
-      swayAmp: 25,
-      swayFreq: 1.6,
-      swayPhase: 0.8,
-      scale: 0.82,
-      depth: 0.74,
-      blades: 21,
-      sunDir: -1,
-      hasHoldfast: true,
-    },
-    {
-      baseX: 1114,
-      baseY: 682,
-      height: 740,
-      lean: -70,
-      swayAmp: 22,
-      swayFreq: 1.55,
-      swayPhase: 4.1,
-      scale: 0.90,
-      depth: 0.80,
-      blades: 22,
-      sunDir: -1,
-      hasHoldfast: true,
-    },
-    // Shorter companion juvenile kelp frond on right shoulder
-    {
-      baseX: 998,
-      baseY: 644,
-      height: 315,
-      lean: -46,
-      swayAmp: 14,
-      swayFreq: 2.2,
-      swayPhase: 3.4,
-      scale: 0.58,
-      depth: 0.68,
-      blades: 12,
-      sunDir: -1,
-      hasHoldfast: false,
-    },
-  ];
-
-  for (const cfg of leftFronds) drawKelpFrond(ctx, cfg, rng);
-  for (const cfg of rightFronds) drawKelpFrond(ctx, cfg, rng);
+  for (const cfg of fronds) drawKelpFrond(ctx, cfg, rng);
 }
 
 /**
- * Draws a detailed giant kelp frond (Macrocystis) scaled and shaded by depth:
- * tangled holdfast, tapering flexible stipe, pear-shaped gas bladders (pneumatocysts),
- * and wavy ruffled lanceolate blades with translucent sunlit edges and midribs.
+ * Draws a botanical giant kelp frond (Macrocystis) scaled and atmospherically graded by depth:
+ * tangled holdfast, flexible tapering stipe, pear-shaped pneumatocysts (gas bladders),
+ * and organic ruffled lanceolate blades with translucent sunlit margins & midribs.
  */
 function drawKelpFrond(
   ctx: CanvasRenderingContext2D,
@@ -1410,6 +1562,7 @@ function drawKelpFrond(
     depth,
     blades,
     sunDir,
+    currentBias,
     hasHoldfast,
   } = cfg;
 
@@ -1417,7 +1570,7 @@ function drawKelpFrond(
   const spine: Pt[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
-    const arch = Math.pow(t, 1.35) * lean;
+    const arch = Math.pow(t, 1.38) * lean;
     const sway = Math.sin(t * swayFreq * Math.PI + swayPhase) * swayAmp * Math.pow(t, 0.85);
     spine.push({
       x: baseX + arch + sway,
@@ -1443,67 +1596,67 @@ function drawKelpFrond(
     };
   };
 
-  // Depth-blended color palette (misty sage-teal in far distance -> rich olive-emerald & amber-gold in foreground)
-  const fogRgb: Rgb = [28, 92, 82];
-  const stipeDark = mixRgb(fogRgb, [10, 42, 34], 0.25 + depth * 0.75);
-  const stipeLit = mixRgb(fogRgb, [118, 162, 84], 0.22 + depth * 0.78);
-  const bladeShadow = mixRgb(fogRgb, [12, 52, 42], 0.25 + depth * 0.75);
-  const bladeMid = mixRgb(fogRgb, [48, 108, 66], 0.25 + depth * 0.75);
-  const bladeLit = mixRgb(fogRgb, [132, 174, 86], 0.22 + depth * 0.78);
-  const bladeGlow = mixRgb(fogRgb, [196, 212, 118], 0.18 + depth * 0.82);
-  const bladderColor = mixRgb(fogRgb, [154, 182, 92], 0.24 + depth * 0.76);
+  // Depth-graded emerald/olive/golden-backlit kelp palette
+  const fogRgb: Rgb = [32, 98, 86];
+  const stipeDark = mixRgb(fogRgb, [9, 38, 32], 0.22 + depth * 0.78);
+  const stipeLit = mixRgb(fogRgb, [122, 166, 86], 0.20 + depth * 0.80);
+  const bladeShadow = mixRgb(fogRgb, [10, 46, 38], 0.24 + depth * 0.76);
+  const bladeMid = mixRgb(fogRgb, [44, 102, 62], 0.24 + depth * 0.76);
+  const bladeLit = mixRgb(fogRgb, [130, 174, 84], 0.20 + depth * 0.80);
+  const bladeGlow = mixRgb(fogRgb, [202, 218, 118], 0.16 + depth * 0.84);
+  const bladderColor = mixRgb(fogRgb, [160, 188, 94], 0.22 + depth * 0.78);
 
   ctx.save();
   if (cfg.alpha !== undefined) ctx.globalAlpha = cfg.alpha;
 
-  // 1. Holdfast root tangle gripping rock ledge
+  // 1. Holdfast tangle gripping rocky shelf
   if (hasHoldfast && depth > 0.45) {
     ctx.save();
     ctx.strokeStyle = rgba(stipeDark, 0.92);
     ctx.lineCap = 'round';
     for (let r = 0; r < 9; r++) {
       const f = r / 8 - 0.5;
-      const spread = f * 34 * scale + (rng() - 0.5) * 6;
+      const spread = f * 36 * scale + (rng() - 0.5) * 6;
       const drop = (8 + Math.abs(f) * 14 + rng() * 6) * scale;
-      ctx.lineWidth = (2.6 + (1 - Math.abs(f)) * 2.2) * scale;
+      ctx.lineWidth = (2.6 + (1 - Math.abs(f)) * 2.0) * scale;
       ctx.beginPath();
       ctx.moveTo(baseX, baseY - 6 * scale);
-      ctx.quadraticCurveTo(baseX + spread * 0.6, baseY + drop * 0.2, baseX + spread, baseY + drop);
+      ctx.quadraticCurveTo(baseX + spread * 0.58, baseY + drop * 0.18, baseX + spread, baseY + drop);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // 2. Rear-side kelp blades (drawn behind stipe for natural 3D spiral overlap)
-  // Collect blades first so we can draw back blades -> stipe -> front blades
   type BladeSpec = {
     t: number;
     side: -1 | 1;
     back: boolean;
     len: number;
     width: number;
-    droop: number;
+    curl: number;
     angleOffset: number;
     seed: number;
   };
   const bladeSpecs: BladeSpec[] = [];
 
   for (let i = 0; i < blades; i++) {
-    const t = lerp(0.08, 0.96, i / Math.max(1, blades - 1));
-    // Giant kelp leaves are longest in mid-upper canopy, tapering near base and apical crown
-    const envelope = Math.sin(Math.pow(t, 0.75) * Math.PI * 0.92 + 0.18);
+    // Slightly irregular botanical spacing so leaves cluster organically instead of looking like ladder rungs
+    const baseT = lerp(0.09, 0.95, i / Math.max(1, blades - 1));
+    const t = clamp(baseT + (rng() - 0.5) * 0.032, 0.06, 0.97);
+    const envelope = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.92 + 0.16);
     const side: -1 | 1 = i % 2 === 0 ? sunDir : (-sunDir as -1 | 1);
-    const len = (48 + envelope * 76) * scale * (0.82 + rng() * 0.34);
-    const width = (11 + envelope * 15) * scale * (0.84 + rng() * 0.32);
-    const droop = (0.15 + rng() * 0.42) * (1 - t * 0.38);
-    const angleOffset = (0.48 + rng() * 0.42) * side;
+    const len = (46 + envelope * 84) * scale * (0.76 + rng() * 0.46);
+    const width = (10.5 + envelope * 15.5) * scale * (0.80 + rng() * 0.36);
+    // Varied organic droop/lift so leaves billow gracefully in the current
+    const curl = (0.18 + rng() * 0.58) * (1 - t * 0.32);
+    const angleOffset = (0.42 + rng() * 0.54) * side;
     bladeSpecs.push({
       t,
       side,
       back: i % 3 === 0,
       len,
       width,
-      droop,
+      curl,
       angleOffset,
       seed: rng() * TAU,
     });
@@ -1512,43 +1665,38 @@ function drawKelpFrond(
   const paintSingleBlade = (b: BladeSpec) => {
     const sp = sampleSpine(b.t);
     const facingSun = b.side === sunDir;
-    // Upper blades catch much more sunlight filtering from above
-    const lightFactor = clamp((facingSun ? 0.65 : 0.25) + b.t * 0.45, 0, 1);
+    const lightFactor = clamp((facingSun ? 0.68 : 0.24) + b.t * 0.44, 0, 1);
 
-    // Base direction sweeps outward from stipe and arcs slightly downward/current-ward
     const stemAngle = Math.atan2(sp.ty, sp.tx);
-    const baseAngle = stemAngle + b.angleOffset + b.side * b.droop * 0.35;
-    const tipAngle = baseAngle + b.side * (0.28 + b.droop * 0.55);
+    // Leaves flow gently with the canyon current rather than sticking rigidly sideways
+    const baseAngle = stemAngle + b.angleOffset + currentBias * (0.5 + b.t * 0.5) + b.side * b.curl * 0.24;
+    const tipAngle = baseAngle + b.side * (0.34 + b.curl * 0.62) + currentBias * 0.28;
 
-    // Pneumatocyst (pear-shaped gas bladder) at junction of stipe and blade
-    const bladderLen = (5.5 + b.width * 0.22) * (depth > 0.3 ? 1 : 0.6);
+    const bladderLen = (5.2 + b.width * 0.22) * (depth > 0.3 ? 1 : 0.55);
     const bx = sp.x + Math.cos(baseAngle) * bladderLen * 0.55;
     const by = sp.y + Math.sin(baseAngle) * bladderLen * 0.55;
-    const bladeStartX = sp.x + Math.cos(baseAngle) * bladderLen;
-    const bladeStartY = sp.y + Math.sin(baseAngle) * bladderLen;
+    const startX = sp.x + Math.cos(baseAngle) * bladderLen;
+    const startY = sp.y + Math.sin(baseAngle) * bladderLen;
 
-    // Build ruffled lanceolate blade outline
-    const segs = depth > 0.5 ? 10 : 6;
+    const segs = depth > 0.48 ? 10 : 6;
     const upperPts: Pt[] = [];
     const lowerPts: Pt[] = [];
     const midPts: Pt[] = [];
 
     for (let s = 0; s <= segs; s++) {
       const sf = s / segs;
-      const curAngle = lerp(baseAngle, tipAngle, Math.pow(sf, 1.15));
+      const curAngle = lerp(baseAngle, tipAngle, Math.pow(sf, 1.18));
       const dist = b.len * sf;
-      // Gentle S-undulation along leaf axis
-      const waveOffset = Math.sin(sf * 4.4 + b.seed) * b.width * 0.24 * sf;
+      const waveOffset = Math.sin(sf * 4.8 + b.seed) * b.width * 0.28 * sf;
       const nx = -Math.sin(curAngle);
       const ny = Math.cos(curAngle);
-      const mx = bladeStartX + Math.cos(curAngle) * dist + nx * waveOffset;
-      const my = bladeStartY + Math.sin(curAngle) * dist + ny * waveOffset;
+      const mx = startX + Math.cos(curAngle) * dist + nx * waveOffset;
+      const my = startY + Math.sin(curAngle) * dist + ny * waveOffset;
       midPts.push({ x: mx, y: my });
 
-      // Lanceolate width profile: narrow neck -> broad belly around 0.28 -> long tapered tip
-      const profile = Math.pow(Math.sin(Math.pow(sf, 0.72) * Math.PI), 0.85);
-      const ruffleA = 1 + Math.sin(sf * 16 + b.seed) * (depth > 0.45 ? 0.24 : 0.1);
-      const ruffleB = 1 + Math.cos(sf * 14 - b.seed * 1.3) * (depth > 0.45 ? 0.24 : 0.1);
+      const profile = Math.pow(Math.sin(Math.pow(sf, 0.7) * Math.PI), 0.86);
+      const ruffleA = 1 + Math.sin(sf * 17 + b.seed) * (depth > 0.45 ? 0.26 : 0.1);
+      const ruffleB = 1 + Math.cos(sf * 15 - b.seed * 1.2) * (depth > 0.45 ? 0.26 : 0.1);
       const hwTop = b.width * 0.52 * profile * ruffleA;
       const hwBot = b.width * 0.48 * profile * ruffleB;
 
@@ -1556,10 +1704,10 @@ function drawKelpFrond(
       lowerPts.push({ x: mx - nx * hwBot, y: my - ny * hwBot });
     }
 
-    const tipPt = midPts[midPts.length - 1] ?? { x: bladeStartX, y: bladeStartY };
+    const tipPt = midPts[midPts.length - 1] ?? { x: startX, y: startY };
 
     ctx.beginPath();
-    ctx.moveTo(bladeStartX, bladeStartY);
+    ctx.moveTo(startX, startY);
     for (let s = 1; s < upperPts.length; s++) {
       const p = upperPts[s];
       if (p) ctx.lineTo(p.x, p.y);
@@ -1571,19 +1719,24 @@ function drawKelpFrond(
     }
     ctx.closePath();
 
-    // Directional backlit translucent blade gradient
-    const bg = ctx.createLinearGradient(bladeStartX, bladeStartY, tipPt.x, tipPt.y);
-    bg.addColorStop(0, rgba(bladeShadow, 0.94));
-    bg.addColorStop(0.36, rgba(mixRgb(bladeMid, bladeLit, lightFactor * 0.55), 0.92));
-    bg.addColorStop(0.78, rgba(mixRgb(bladeMid, bladeGlow, lightFactor * 0.82), 0.86));
-    bg.addColorStop(1, rgba(mixRgb(bladeLit, bladeGlow, lightFactor), 0.78));
+    // Foreground blades have rich deep olive-emerald interiors with luminous translucent sunlit tips
+    const foregroundShadowBoost = depth > 0.88 ? 0.68 : 1.0;
+    const baseCol = depth > 0.88 ? mixRgb(bladeShadow, [4, 24, 22], 0.42) : bladeShadow;
+    const midCol = mixRgb(bladeMid, bladeLit, lightFactor * 0.52 * foregroundShadowBoost);
+    const tipCol = mixRgb(bladeMid, bladeGlow, lightFactor * 0.84);
+
+    const bg = ctx.createLinearGradient(startX, startY, tipPt.x, tipPt.y);
+    bg.addColorStop(0, rgba(baseCol, 0.94));
+    bg.addColorStop(0.38, rgba(midCol, 0.91));
+    bg.addColorStop(0.78, rgba(tipCol, 0.85));
+    bg.addColorStop(1, rgba(mixRgb(bladeLit, bladeGlow, lightFactor), 0.76));
     ctx.fillStyle = bg;
     ctx.fill();
 
-    // Detailed central midrib & translucent backlit rim on midground & foreground blades
+    // Delicate midrib vein & backlit edge gleam
     if (depth > 0.38) {
-      ctx.strokeStyle = rgba(bladeGlow, 0.14 + lightFactor * 0.24);
-      ctx.lineWidth = Math.max(0.7, b.width * 0.085);
+      ctx.strokeStyle = rgba(bladeGlow, 0.12 + lightFactor * 0.22);
+      ctx.lineWidth = Math.max(0.65, b.width * 0.08);
       ctx.beginPath();
       for (let s = 0; s < midPts.length - 1; s++) {
         const p = midPts[s];
@@ -1593,10 +1746,9 @@ function drawKelpFrond(
       }
       ctx.stroke();
 
-      // Sunlit upper-margin translucency highlight
-      if (depth > 0.6 && lightFactor > 0.45) {
-        ctx.strokeStyle = rgba(bladeGlow, 0.26 + lightFactor * 0.22);
-        ctx.lineWidth = Math.max(0.7, b.width * 0.06);
+      if (depth > 0.6 && lightFactor > 0.42) {
+        ctx.strokeStyle = rgba(bladeGlow, 0.24 + lightFactor * 0.24);
+        ctx.lineWidth = Math.max(0.65, b.width * 0.055);
         ctx.beginPath();
         for (let s = 1; s < upperPts.length - 1; s++) {
           const p = upperPts[s];
@@ -1608,19 +1760,25 @@ function drawKelpFrond(
       }
     }
 
-    // Gas bladder (pneumatocyst) bulb with tiny specular dot
+    // Pneumatocyst (pear-shaped gas bladder) with specular dot
     if (depth > 0.26) {
-      const brX = Math.max(1.4, bladderLen * 0.48);
-      const brY = Math.max(1.1, brX * 0.62);
-      ctx.fillStyle = rgba(mixRgb(bladeShadow, bladderColor, 0.45 + lightFactor * 0.55), 0.95);
+      const brX = Math.max(1.3, bladderLen * 0.46);
+      const brY = Math.max(1.0, brX * 0.62);
+      ctx.fillStyle = rgba(mixRgb(baseCol, bladderColor, 0.42 + lightFactor * 0.52), 0.95);
       ctx.beginPath();
       ctx.ellipse(bx, by, brX, brY, baseAngle, 0, TAU);
       ctx.fill();
 
       if (depth > 0.55) {
-        ctx.fillStyle = rgba(bladeGlow, 0.55);
+        ctx.fillStyle = rgba(bladeGlow, 0.5);
         ctx.beginPath();
-        ctx.arc(bx - Math.sin(baseAngle) * brY * 0.28, by - Math.cos(baseAngle) * brY * 0.28, Math.max(0.7, brY * 0.34), 0, TAU);
+        ctx.arc(
+          bx - Math.sin(baseAngle) * brY * 0.28,
+          by - Math.cos(baseAngle) * brY * 0.28,
+          Math.max(0.65, brY * 0.32),
+          0,
+          TAU,
+        );
         ctx.fill();
       }
     }
@@ -1630,7 +1788,7 @@ function drawKelpFrond(
     if (b.back) paintSingleBlade(b);
   }
 
-  // 3. Flexible tapered main kelp stipe (stem)
+  // 2. Flexible tapering stipe
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (let i = 0; i < samples; i++) {
@@ -1638,7 +1796,7 @@ function drawKelpFrond(
     const p1 = spine[i + 1];
     if (!p0 || !p1) continue;
     const t = i / samples;
-    const w = Math.max(1.0, (5.4 - t * 3.4) * scale);
+    const w = Math.max(1.0, (5.2 - t * 3.2) * scale);
 
     ctx.strokeStyle = rgba(stipeDark, 0.96);
     ctx.lineWidth = w;
@@ -1647,10 +1805,9 @@ function drawKelpFrond(
     ctx.lineTo(p1.x, p1.y);
     ctx.stroke();
 
-    // Sunlit side rim along the stipe
     if (depth > 0.35) {
-      ctx.strokeStyle = rgba(stipeLit, 0.35 + t * 0.35);
-      ctx.lineWidth = Math.max(0.6, w * 0.34);
+      ctx.strokeStyle = rgba(stipeLit, 0.32 + t * 0.34);
+      ctx.lineWidth = Math.max(0.6, w * 0.32);
       ctx.beginPath();
       ctx.moveTo(p0.x + sunDir * w * 0.24, p0.y);
       ctx.lineTo(p1.x + sunDir * w * 0.24, p1.y);
@@ -1658,27 +1815,27 @@ function drawKelpFrond(
     }
   }
 
-  // 4. Front-side kelp blades overlapping the stipe
+  // 3. Front blades overlapping stipe
   for (const b of bladeSpecs) {
     if (!b.back) paintSingleBlade(b);
   }
 
-  // 5. Apical growing scimitar crown at the very top of the frond
+  // 4. Apical unfurling crown leaves at stipe tip
   const top = sampleSpine(1);
   const crownCount = depth > 0.5 ? 4 : 2;
   for (let c = 0; c < crownCount; c++) {
-    const spread = (c / Math.max(1, crownCount - 1) - 0.5) * 0.75 + sunDir * 0.25;
-    const len = (24 + c * 7) * scale;
+    const spread = (c / Math.max(1, crownCount - 1) - 0.5) * 0.72 + sunDir * 0.22 + currentBias * 0.3;
+    const len = (22 + c * 6.5) * scale;
     const ang = -Math.PI / 2 + spread;
     const ex = top.x + Math.cos(ang) * len;
     const ey = top.y + Math.sin(ang) * len;
     const cx = top.x + Math.cos(ang + spread * 0.4) * len * 0.55;
     const cy = top.y + Math.sin(ang) * len * 0.55;
-    ctx.fillStyle = rgba(bladeGlow, 0.65);
+    ctx.fillStyle = rgba(bladeGlow, 0.62);
     ctx.beginPath();
     ctx.moveTo(top.x, top.y);
-    ctx.quadraticCurveTo(cx - 4 * scale, cy, ex, ey);
-    ctx.quadraticCurveTo(cx + 4 * scale, cy + 2 * scale, top.x, top.y);
+    ctx.quadraticCurveTo(cx - 3.8 * scale, cy, ex, ey);
+    ctx.quadraticCurveTo(cx + 3.8 * scale, cy + 2 * scale, top.x, top.y);
     ctx.closePath();
     ctx.fill();
   }
@@ -1689,30 +1846,34 @@ function drawKelpFrond(
 function paintLowMistAndMotes(ctx: CanvasRenderingContext2D, rng: Rng): void {
   ctx.save();
 
-  // Warm golden-emerald canyon mist drifting gently above the sunken sand path
-  const lowMist = ctx.createRadialGradient(W * 0.5, 515, 25, W * 0.5, 520, 390);
-  lowMist.addColorStop(0, 'rgba(182, 214, 146, 0.14)');
-  lowMist.addColorStop(0.5, 'rgba(84, 152, 118, 0.08)');
+  // Warm golden-emerald mist drifting softly above the sunken sand trail & distant bend
+  ctx.save();
+  ctx.translate(658, 502);
+  ctx.scale(1, 0.38);
+  const lowMist = ctx.createRadialGradient(0, 0, 20, 0, 0, 390);
+  lowMist.addColorStop(0, 'rgba(202, 224, 152, 0.18)');
+  lowMist.addColorStop(0.48, 'rgba(92, 158, 120, 0.10)');
   lowMist.addColorStop(1, 'rgba(12, 46, 46, 0)');
   ctx.fillStyle = lowMist;
-  ctx.fillRect(160, 320, 960, 340);
+  ctx.beginPath();
+  ctx.arc(0, 0, 390, 0, TAU);
+  ctx.fill();
+  ctx.restore();
 
-  // Subtle sunlit secondary shaft kiss illuminating midground kelp leaves & sand
-  paintWarmMistAndShafts(ctx, rng, 0.24);
+  // Gentle secondary sunlit shafts kissing the midground foliage and sand
+  paintWarmMistAndShafts(ctx, rng, 0.22);
 
-  // Delicate sunlit marine-snow motes suspended inside the canyon sunbeam zone
-  // Kept ultra-subtle so they enrich atmosphere without distracting from live swimmers
-  for (let i = 0; i < 64; i++) {
-    const x = 230 + rng() * 820;
-    const y = 45 + rng() * 590;
-    // Stronger concentration near central sunbeam cone
-    const centerDist = Math.abs(x - 635) / 420;
-    const fade = clamp(1 - centerDist * 0.72, 0.15, 1) * (1 - y / 980);
-    const r = 0.7 + rng() * 1.9;
+  // Subtle sunlit marine-snow motes suspended inside the sunbeam cone
+  for (let i = 0; i < 58; i++) {
+    const x = 260 + rng() * 760;
+    const y = 42 + rng() * 580;
+    const centerDist = Math.abs(x - 645) / 400;
+    const fade = clamp(1 - centerDist * 0.74, 0.14, 1) * (1 - y / 980);
+    const r = 0.65 + rng() * 1.8;
     ctx.fillStyle =
       rng() > 0.35
-        ? `rgba(226, 240, 178, ${(0.07 + fade * 0.20).toFixed(3)})`
-        : `rgba(142, 224, 184, ${(0.06 + fade * 0.16).toFixed(3)})`;
+        ? `rgba(230, 242, 180, ${(0.06 + fade * 0.18).toFixed(3)})`
+        : `rgba(146, 226, 186, ${(0.05 + fade * 0.15).toFixed(3)})`;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
@@ -1721,90 +1882,95 @@ function paintLowMistAndMotes(ctx: CanvasRenderingContext2D, rng: Rng): void {
 }
 
 function paintForegroundFraming(ctx: CanvasRenderingContext2D, rng: Rng): void {
-  // Hero foreground giant kelp fronds framing the far-left & far-right margins
+  // Hero foreground giant kelp fronds pushed tightly to the extreme left/right borders
+  // so they give deep widescreen framing while leaving the canyon geology & mid-water unobstructed
   const heroFronds: KelpFrondConfig[] = [
     {
-      baseX: 98,
-      baseY: 735,
-      height: 790,
-      lean: 72,
-      swayAmp: 24,
-      swayFreq: 1.45,
-      swayPhase: 1.1,
-      scale: 1.08,
-      depth: 0.96,
-      blades: 22,
-      sunDir: 1,
-      hasHoldfast: false,
-    },
-    {
-      baseX: 28,
-      baseY: 745,
+      baseX: 68,
+      baseY: 742,
       height: 810,
-      lean: 96,
-      swayAmp: 20,
-      swayFreq: 1.35,
-      swayPhase: 2.7,
-      scale: 1.16,
-      depth: 1.0,
-      blades: 20,
-      sunDir: 1,
-      hasHoldfast: false,
-    },
-    {
-      baseX: 1184,
-      baseY: 735,
-      height: 795,
-      lean: -76,
-      swayAmp: 24,
-      swayFreq: 1.45,
-      swayPhase: 0.5,
+      lean: 76,
+      swayAmp: 22,
+      swayFreq: 1.4,
+      swayPhase: 1.2,
       scale: 1.08,
       depth: 0.96,
-      blades: 22,
-      sunDir: -1,
+      blades: 18,
+      sunDir: 1,
+      currentBias: 0.30,
       hasHoldfast: false,
     },
     {
-      baseX: 1254,
-      baseY: 745,
-      height: 815,
-      lean: -98,
-      swayAmp: 20,
-      swayFreq: 1.35,
-      swayPhase: 3.6,
-      scale: 1.16,
+      baseX: -8,
+      baseY: 750,
+      height: 825,
+      lean: 88,
+      swayAmp: 18,
+      swayFreq: 1.3,
+      swayPhase: 2.8,
+      scale: 1.18,
       depth: 1.0,
-      blades: 20,
+      blades: 16,
+      sunDir: 1,
+      currentBias: 0.32,
+      hasHoldfast: false,
+    },
+    {
+      baseX: 1206,
+      baseY: 744,
+      height: 810,
+      lean: -82,
+      swayAmp: 22,
+      swayFreq: 1.4,
+      swayPhase: 0.6,
+      scale: 1.08,
+      depth: 0.96,
+      blades: 18,
       sunDir: -1,
+      currentBias: 0.08,
+      hasHoldfast: false,
+    },
+    {
+      baseX: 1286,
+      baseY: 752,
+      height: 825,
+      lean: -94,
+      swayAmp: 18,
+      swayFreq: 1.3,
+      swayPhase: 3.7,
+      scale: 1.18,
+      depth: 1.0,
+      blades: 16,
+      sunDir: -1,
+      currentBias: 0.06,
       hasHoldfast: false,
     },
   ];
 
   for (const cfg of heroFronds) drawKelpFrond(ctx, cfg, rng);
 
-  // Overhanging upper-corner kelp canopy blades arching subtly from top-left and top-right
+  // Floating kelp canopy fronds draping across the upper corners
   paintCanopyOverhang(ctx, -1, rng);
   paintCanopyOverhang(ctx, 1, rng);
 
-  // Dark sculpted foreground canyon corner rocks anchoring the widescreen frame
+  // Sculpted dark foreground canyon corner outcrops framing the bottom edges
   drawForegroundCornerCliff(ctx, -1, rng);
   drawForegroundCornerCliff(ctx, 1, rng);
 
-  // Cinematic edge & corner depth vignette (keeps center completely crisp & clear)
-  const vig = ctx.createRadialGradient(W * 0.5, H * 0.45, 220, W * 0.5, H * 0.48, 790);
+  // Subtle cinematic edge vignette (keeps center completely crisp & clear for swimmers)
+  const vig = ctx.createRadialGradient(W * 0.5, H * 0.45, 240, W * 0.5, H * 0.48, 795);
   vig.addColorStop(0, 'rgba(2, 12, 16, 0)');
-  vig.addColorStop(0.68, 'rgba(2, 12, 16, 0.14)');
+  vig.addColorStop(0.7, 'rgba(2, 12, 16, 0.13)');
   vig.addColorStop(1, 'rgba(1, 8, 12, 0.58)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 
-  // Grounding dark bottom edge rim
-  const botRim = ctx.createLinearGradient(0, H - 56, 0, H);
+  // Soft grounding bottom rim
+  const botRim = ctx.createLinearGradient(0, H - 52, 0, H);
   botRim.addColorStop(0, 'rgba(1, 9, 13, 0)');
-  botRim.addColorStop(1, 'rgba(1, 8, 12, 0.62)');
+  botRim.addColorStop(1, 'rgba(1, 8, 12, 0.60)');
   ctx.fillStyle = botRim;
-  ctx.fillRect(0, H - 56, W, 56);
+  ctx.fillRect(0, H - 52, W, 52);
 }
 
 function paintCanopyOverhang(
@@ -1812,15 +1978,14 @@ function paintCanopyOverhang(
   side: -1 | 1,
   rng: Rng,
 ): void {
-  // Trailing canopy kelp blades floating just under the surface near top corners
   ctx.save();
   const count = 6;
   for (let i = 0; i < count; i++) {
-    const startX = side === -1 ? -15 + i * 44 : W + 15 - i * 44;
-    const startY = -8 + (i % 2) * 8;
-    const len = 115 + (count - i) * 20 + rng() * 30;
-    const angle = side === -1 ? 0.24 + i * 0.08 : Math.PI - (0.24 + i * 0.08);
-    const width = 16 + rng() * 10;
+    const startX = side === -1 ? -16 + i * 48 : W + 16 - i * 48;
+    const startY = -10 + (i % 2) * 7;
+    const len = 110 + (count - i) * 22 + rng() * 28;
+    const angle = side === -1 ? 0.20 + i * 0.075 : Math.PI - (0.20 + i * 0.075);
+    const width = 14 + rng() * 10;
 
     const ex = startX + Math.cos(angle) * len;
     const ey = startY + Math.sin(angle) * len + 18;
@@ -1828,15 +1993,15 @@ function paintCanopyOverhang(
     const cy = (startY + ey) * 0.5 + 14;
 
     const g = ctx.createLinearGradient(startX, startY, ex, ey);
-    g.addColorStop(0, 'rgba(10, 38, 32, 0.88)');
-    g.addColorStop(0.55, 'rgba(42, 92, 56, 0.72)');
-    g.addColorStop(1, 'rgba(154, 192, 102, 0.54)');
+    g.addColorStop(0, 'rgba(8, 34, 29, 0.88)');
+    g.addColorStop(0.55, 'rgba(38, 88, 54, 0.72)');
+    g.addColorStop(1, 'rgba(156, 196, 104, 0.52)');
 
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(startX, startY);
-    ctx.quadraticCurveTo(cx - side * 8, cy - width * 0.7, ex, ey);
-    ctx.quadraticCurveTo(cx + side * 6, cy + width * 0.7, startX, startY + width * 0.45);
+    ctx.quadraticCurveTo(cx - side * 8, cy - width * 0.68, ex, ey);
+    ctx.quadraticCurveTo(cx + side * 6, cy + width * 0.68, startX, startY + width * 0.45);
     ctx.closePath();
     ctx.fill();
   }
@@ -1848,15 +2013,16 @@ function drawForegroundCornerCliff(
   side: -1 | 1,
   rng: Rng,
 ): void {
-  const spanX = 278;
-  const spanY = 178;
-  const steps = 16;
+  // Asymmetric sculpted basalt corner masses with faceted planes (no harsh cartoon outlines)
+  const spanX = side === -1 ? 264 : 292;
+  const spanY = side === -1 ? 168 : 182;
+  const steps = 18;
   const pts: Pt[] = [];
 
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const angle = lerp(Math.PI * 0.5, 0, f);
-    const crag = 1 + Math.sin(f * 15 + side * 1.3) * 0.08 + (rng() - 0.5) * 0.11;
+    const crag = 1 + Math.sin(f * 14 + side * 1.4) * 0.075 + (rng() - 0.5) * 0.095;
     const rx = Math.cos(angle) * spanX * crag;
     const ry = Math.sin(angle) * spanY * crag;
     pts.push({
@@ -1868,7 +2034,7 @@ function drawForegroundCornerCliff(
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(side === -1 ? -16 : W + 16, H + 16);
-  for (const pt of pts) ctx.lineTo(pt.x, pt.y);
+  for (const p of pts) ctx.lineTo(p.x, p.y);
   ctx.closePath();
 
   const grad = ctx.createLinearGradient(
@@ -1877,8 +2043,8 @@ function drawForegroundCornerCliff(
     side === -1 ? 0 : W,
     H,
   );
-  grad.addColorStop(0, '#133230');
-  grad.addColorStop(0.45, '#07191d');
+  grad.addColorStop(0, '#143432');
+  grad.addColorStop(0.45, '#071a1e');
   grad.addColorStop(1, '#020a0d');
   ctx.fillStyle = grad;
   ctx.fill();
@@ -1886,28 +2052,34 @@ function drawForegroundCornerCliff(
   ctx.save();
   ctx.clip();
 
-  // Sharp inner basalt fissures
-  ctx.strokeStyle = 'rgba(0, 6, 9, 0.82)';
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  for (let k = 0; k < 4; k++) {
-    const sx = side === -1 ? spanX * (0.14 + k * 0.16) : W - spanX * (0.14 + k * 0.16);
-    const sy = H - spanY * (0.7 - k * 0.14);
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(sx - side * 42, sy + 32, sx - side * 88, sy + 64);
-    ctx.stroke();
-  }
-
-  // Cool emerald rim grazing the upper ridge of the foreground corner boulder
-  ctx.strokeStyle = 'rgba(138, 178, 126, 0.34)';
-  ctx.lineWidth = 2.2;
+  // Layered dark rock facets instead of bare diagonal lines
+  ctx.fillStyle = 'rgba(26, 62, 56, 0.34)';
   ctx.beginPath();
-  for (let i = 1; i < pts.length - 1; i++) {
-    const pt = pts[i];
-    if (!pt) continue;
-    if (i === 1) ctx.moveTo(pt.x, pt.y + 1.5);
-    else ctx.lineTo(pt.x, pt.y + 1.5);
+  ctx.moveTo(side === -1 ? -10 : W + 10, H - spanY * 0.78);
+  ctx.lineTo(side === -1 ? spanX * 0.74 : W - spanX * 0.74, H - spanY * 0.42);
+  ctx.lineTo(side === -1 ? spanX * 0.42 : W - spanX * 0.42, H - spanY * 0.14);
+  ctx.lineTo(side === -1 ? -10 : W + 10, H - spanY * 0.25);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(1, 7, 10, 0.62)';
+  ctx.beginPath();
+  ctx.moveTo(side === -1 ? spanX * 0.18 : W - spanX * 0.18, H - spanY * 0.36);
+  ctx.lineTo(side === -1 ? spanX * 0.88 : W - spanX * 0.88, H - spanY * 0.12);
+  ctx.lineTo(side === -1 ? spanX * 0.96 : W - spanX * 0.96, H + 10);
+  ctx.lineTo(side === -1 ? -10 : W + 10, H + 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft emerald-olive rim light grazing the upper ridge
+  ctx.strokeStyle = 'rgba(142, 182, 128, 0.32)';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  for (let i = 2; i < pts.length - 2; i++) {
+    const p = pts[i];
+    if (!p) continue;
+    if (i === 2) ctx.moveTo(p.x, p.y + 1.5);
+    else ctx.lineTo(p.x, p.y + 1.5);
   }
   ctx.stroke();
 

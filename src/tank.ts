@@ -1,4 +1,5 @@
 import { drawWildlife } from './creatures';
+import { drawExpeditionWildlife } from './expedition-wildlife';
 import type { SiteId } from './survey';
 
 const capacity = 24;
@@ -128,7 +129,8 @@ export class Tank {
     if (!width || !height) return;
     this.onDraw?.(time, this.night);
     ctx.clearRect(0, 0, width, height);
-    drawWildlife(ctx, width, height, time, this.night || this.site === 'trench');
+    if (this.site === 'reef' || this.site === 'kelp') drawWildlife(ctx, width, height, time, this.night);
+    drawExpeditionWildlife(ctx, width, height, time, this.site);
 
     ctx.lineWidth = 0.85;
     const wreck = this.site === 'wreck';
