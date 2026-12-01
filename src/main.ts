@@ -68,14 +68,25 @@ function addFish(image: HTMLCanvasElement, isSample: boolean) {
 
 function lightInk(image: HTMLCanvasElement): HTMLCanvasElement {
   const lit = document.createElement('canvas');
-  lit.width = image.width + 12;
-  lit.height = image.height + 12;
+  const edge = Math.max(2, Math.ceil(Math.max(image.width, image.height) / 64));
+  lit.width = image.width + edge * 2;
+  lit.height = image.height + edge * 2;
+  const outline = document.createElement('canvas');
+  outline.width = image.width;
+  outline.height = image.height;
+  const mask = outline.getContext('2d');
   const ctx = lit.getContext('2d');
-  if (!ctx) return image;
-  // A soft edge keeps dark ink readable against the water without filling the drawing.
-  ctx.shadowColor = '#f9edb8';
-  ctx.shadowBlur = 4;
-  ctx.drawImage(image, 6, 6);
+  if (!ctx || !mask) return image;
+  // Give dark ink a thin light edge without filling the shape.
+  mask.drawImage(image, 0, 0);
+  mask.globalCompositeOperation = 'source-in';
+  mask.fillStyle = '#e9ddad';
+  mask.fillRect(0, 0, outline.width, outline.height);
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    ctx.drawImage(outline, edge + edge * Math.cos(angle), edge + edge * Math.sin(angle));
+  }
+  ctx.drawImage(image, edge, edge);
   return lit;
 }
 

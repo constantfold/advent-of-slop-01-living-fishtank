@@ -1,4 +1,5 @@
 const capacity = 24;
+const rippleDuration = 1.42;
 const turn = Math.PI * 2;
 const fraction = (value: number) => value - Math.floor(value);
 
@@ -48,7 +49,7 @@ export class Tank {
     const index = this.count;
     this.fish.push({
       image,
-      phase: introduce && !this.paused ? 2.24 : 0.35 + index * 2.4,
+      phase: introduce && !this.paused ? 2.64 : 0.35 + index * 2.4,
       lane: 0.14 + 0.7 * fraction(0.23 + index * 0.618),
       depth: fraction(0.82 + index * 0.37),
       pace: 0.19 + Math.min(2.5, image.width / image.height) * 0.055 + Math.random() * 0.1,
@@ -74,7 +75,9 @@ export class Tank {
   }
 
   ripple(x: number, y: number): void {
-    if (!this.paused) this.pulse = { x, y, since: this.time };
+    if (!this.paused && (!this.pulse || this.time - this.pulse.since >= rippleDuration)) {
+      this.pulse = { x, y, since: this.time };
+    }
   }
 
   private readonly resize = () => {
@@ -150,20 +153,21 @@ export class Tank {
         const glide = Math.max(0, (age - 0.46) / 1.14);
         const blend = glide * glide * (3 - 2 * glide);
         const dive = 1 - Math.max(0, 1 - age / 0.32) ** 2;
-        x = width * 0.8 * (1 - blend) + x * blend;
+        x = width * 0.58 * (1 - blend) + x * blend;
         y = (-h * 0.24 + Math.max(height * 0.21, h * 0.8) * dive) * (1 - blend) + y * blend;
         const ripple = Math.min(1, age / 0.8);
         ctx.globalAlpha = 0.66 * (1 - ripple);
         ctx.beginPath();
-        ctx.ellipse(width * 0.8, height * 0.09, 3 + ripple * 39, 1 + ripple * 10, 0, 0, turn);
+        ctx.ellipse(width * 0.58, height * 0.09, 3 + ripple * 39, 1 + ripple * 10, 0, 0, turn);
         ctx.stroke();
-      } else if (pulse && pulseAge < 1.25) {
+      } else if (pulse && pulseAge < rippleDuration) {
         const dx = x - pulse.x * width;
         const dy = y - pulse.y * height;
         const distance = Math.hypot(dx, dy / 0.72);
         const response = (pulseAge - distance / pulseRadius) / 0.42;
-        if (response > 0 && response < 1) {
-          const drift = Math.min(38, width * 0.08) * Math.sin(response * Math.PI) ** 2;
+        if (distance < pulseRadius && response > 0 && response < 1) {
+          const reach = Math.min(1, (pulseRadius - distance) / (pulseRadius * 0.22));
+          const drift = Math.min(38, width * 0.08) * reach * Math.sin(response * Math.PI) ** 2;
           x += dx / Math.max(distance, 1) * drift;
           y += dy / Math.max(distance, 1) * drift;
           x = Math.max(w / 2 + 5, Math.min(width - w / 2 - 5, x));
